@@ -134,3 +134,24 @@ export function Vazio({ texto }) {
 Vazio.propTypes = { texto: PropTypes.string.isRequired };
 
 export const estiloTh = { padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 };
+
+// Cabeçalho que separa os grupos de cards da tela (Alunos, Frequência, Experimentais...)
+export function SecaoTitulo({ titulo, descricao }) {
+  return (
+    <VuiBox sx={{ mt: 4, mb: 2, display: "flex", alignItems: "stretch", gap: "12px" }}>
+      <VuiBox sx={{ width: 4, minHeight: 32, borderRadius: "2px", background: "#e3242b", flexShrink: 0 }} />
+      <VuiBox>
+        <VuiTypography variant="h5" color="white" fontWeight="bold" sx={{ display: "block", lineHeight: 1.2 }}>
+          {titulo}
+        </VuiTypography>
+        {descricao && (
+          <VuiTypography variant="caption" color="text" sx={{ display: "block" }}>
+            {descricao}
+          </VuiTypography>
+        )}
+      </VuiBox>
+    </VuiBox>
+  );
+}
+SecaoTitulo.defaultProps = { descricao: "" };
+SecaoTitulo.propTypes = { titulo: PropTypes.string.isRequired, descricao: PropTypes.string };

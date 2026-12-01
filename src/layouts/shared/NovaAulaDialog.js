@@ -56,6 +56,7 @@ function NovaAulaDialog({ open, dataInicial, horaInicial, onClose }) {
   const matriculasAtivas = dados.matriculas.filter((m) => m.status === "Ativa");
   const experimental = f.tipo === "Experimental";
   const reposicao = f.tipo === "Reposição";
+  const colonia = f.tipo === "Colônia de férias";
 
   // faltas da matrícula escolhida que ainda não têm reposição agendada (a mais antiga primeiro)
   const pendentesDe = (matId) => {
@@ -136,7 +137,7 @@ function NovaAulaDialog({ open, dataInicial, horaInicial, onClose }) {
       ok = !!(await salvar("Aulas", { data: f.data, matriculaId: f.matriculaId, status: "Reposição agendada", tipo: "Reposição", hora: f.hora, modalidade: f.modalidade, modulo: m ? m.moduloAtual : "", reposicaoDe: f.faltaId || "", obs: "" }));
     } else {
       const m = dados.matriculas.find((x) => x.id === f.matriculaId);
-      ok = !!(await salvar("Aulas", { data: f.data, matriculaId: f.matriculaId, status: "", tipo: "Avulsa", hora: f.hora, modalidade: f.modalidade, modulo: m ? m.moduloAtual : "", reposicaoDe: "", obs: "" }));
+      ok = !!(await salvar("Aulas", { data: f.data, matriculaId: f.matriculaId, status: "", tipo: colonia ? "Colônia de férias" : "Avulsa", hora: f.hora, modalidade: f.modalidade, modulo: m ? m.moduloAtual : "", reposicaoDe: "", obs: "" }));
     }
     setOcupado(false);
     if (ok) onClose();
@@ -157,8 +158,8 @@ function NovaAulaDialog({ open, dataInicial, horaInicial, onClose }) {
         </VuiTypography>
       </DialogTitle>
       <DialogContent>
-        <VuiBox display="flex" gap="8px" mb={2} mt={1}>
-          {[...(recursos.experimentais ? ["Experimental"] : []), "Avulsa", "Reposição"].map((t) => (
+        <VuiBox display="flex" flexWrap="wrap" gap="8px" mb={2} mt={1}>
+          {[...(recursos.experimentais ? ["Experimental"] : []), "Avulsa", "Reposição", "Colônia de férias"].map((t) => (
             <VuiButton
               key={t}
               size="small"
@@ -170,7 +171,7 @@ function NovaAulaDialog({ open, dataInicial, horaInicial, onClose }) {
                 setBuscaAberta(false);
               }}
             >
-              {t === "Experimental" ? "Aula experimental" : t === "Avulsa" ? "Aula avulsa" : "Aula de reposição"}
+              {t === "Experimental" ? "Aula experimental" : t === "Avulsa" ? "Aula avulsa" : t === "Reposição" ? "Aula de reposição" : "Colônia de férias (3h)"}
             </VuiButton>
           ))}
         </VuiBox>
@@ -179,6 +180,8 @@ function NovaAulaDialog({ open, dataInicial, horaInicial, onClose }) {
             ? "Para um visitante: ele é cadastrado como não ativo e a aula aparece só na data escolhida."
             : reposicao
             ? "Repõe uma falta do aluno. A falta escolhida deixa de contar como reposição pendente. Regras: no máximo 2 reposições no mesmo dia e 30 dias entre reposições do aluno."
+            : colonia
+            ? "Adiciona uma aula de colônia de férias com duração de 3 horas na grade."
             : "Aula extra de um aluno já matriculado, fora do dia e horário fixos."}
         </VuiTypography>
 

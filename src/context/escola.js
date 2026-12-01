@@ -298,6 +298,10 @@ export function EscolaProvider({ children }) {
 
   const concluirModulo = useCallback((matriculaId, opts) => composto(() => api.concluirModulo(tokenRef.current, matriculaId, opts)), [composto]);
   const resgatar = useCallback((alunoId, premioId) => composto(() => api.resgatar(tokenRef.current, alunoId, premioId)), [composto]);
+  // entrada de estoque de um prêmio (soma a quantidade ao estoque atual)
+  const adicionarEstoque = useCallback((premioId, quantidade) => composto(() => api.estoquePremio(tokenRef.current, premioId, quantidade)), [composto]);
+  // avaliação de desempenho anual do aluno (só na janela de 24/11 a 14/12)
+  const salvarAvaliacaoAnual = useCallback((form) => composto(() => api.avaliacaoAnual(tokenRef.current, form)), [composto]);
   // grava os parâmetros da aba Config; devolve { ok, erro } para a tela mostrar a mensagem
   const salvarConfig = useCallback(
     async (config) => {
@@ -429,6 +433,8 @@ export function EscolaProvider({ children }) {
       agendarReposicao,
       concluirModulo,
       resgatar,
+      adicionarEstoque,
+      salvarAvaliacaoAnual,
       criarExperimental,
       converterExperimental,
       movimentar,
@@ -438,7 +444,7 @@ export function EscolaProvider({ children }) {
       toast,
       fecharToast,
     };
-  }, [state, entrar, sair, carregar, limparErro, salvar, excluir, marcarSessao, agendarReposicao, concluirModulo, resgatar, criarExperimental, converterExperimental, movimentar, salvarAvaliacaoFinal, salvarNotaModulo, salvarConfig, toast, fecharToast, dadosVisiveis]);
+  }, [state, entrar, sair, carregar, limparErro, salvar, excluir, marcarSessao, agendarReposicao, concluirModulo, resgatar, adicionarEstoque, salvarAvaliacaoAnual, criarExperimental, converterExperimental, movimentar, salvarAvaliacaoFinal, salvarNotaModulo, salvarConfig, toast, fecharToast, dadosVisiveis]);
 
   return <EscolaContext.Provider value={value}>{children}</EscolaContext.Provider>;
 }

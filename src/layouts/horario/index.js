@@ -35,7 +35,9 @@ const OPCOES_CURSO = [CAT_PROGRAMACAO, CAT_INGLES];
 
 // Vista mobile: lista vertical das aulas de um dia
 function ListaDiaria({ dia, sessoes, feriado, onSelecionar }) {
-  const aulasDoDia = sessoes.filter((s) => s.data === dia).sort((a, b) => a.hora.localeCompare(b.hora));
+  const aulasDoDia = sessoes
+    .filter((s) => s.data === dia)
+    .sort((a, b) => a.hora.localeCompare(b.hora) || (a.curso || "").localeCompare(b.curso || "", "pt-BR") || (a.aluno || "").localeCompare(b.aluno || "", "pt-BR"));
 
   if (feriado) {
     return (

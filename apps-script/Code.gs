@@ -19,10 +19,10 @@ const SCHEMA = {
   Aulas:      [['id','t'],['data','d'],['matriculaId','t'],['status','t'],['tipo','t'],['hora','h'],['modalidade','t'],['modulo','n'],['reposicaoDe','t'],['obs','t'],['professorId','t']],
   Progresso:  [['id','t'],['matriculaId','t'],['moduloId','t'],['concluidoEm','d'],['obs','t'],['nota','n']],
   Pontos:     [['id','t'],['data','d'],['alunoId','t'],['tipo','t'],['pontos','n'],['descricao','t'],['moduloId','t'],['registradoPor','t']],
-  Premios:    [['id','t'],['nome','t'],['custo','n'],['ativo','t']],
+  Premios:    [['id','t'],['nome','t'],['custo','n'],['ativo','t'],['estoque','n']],
   Migracao:   [['id','t'],['matriculaId','t'],['presencas','n'],['faltas','n'],['reposicoesPendentes','n'],['obs','t']],
   Movimentacoes: [['id','t'],['data','d'],['alunoId','t'],['matriculaId','t'],['tipo','t'],['motivo','t'],['obs','t'],['registradoPor','t']],
-  Avaliacoes: [['id','t'],['matriculaId','t'],['tipo','t'],['data','d'],['conceito','t'],['nota','n'],['comentario','t'],['professorId','t']],
+  Avaliacoes: [['id','t'],['matriculaId','t'],['tipo','t'],['data','d'],['conceito','t'],['nota','n'],['comentario','t'],['professorId','t'],['pontosFortes','t'],['aDesenvolver','t']],
   Feriados:   [['id','t'],['data','d'],['nome','t'],['aula','t']],
   Ferias:     [['id','t'],['inicio','d'],['fim','d'],['nome','t']],
   Usuarios:   [['email','t'],['nome','t'],['perfil','t'],['ativo','t']]
@@ -52,13 +52,13 @@ const OBRIGATORIOS = {
   Movimentacoes: ['data', 'alunoId', 'tipo'], Avaliacoes: ['matriculaId', 'tipo', 'data', 'conceito'], Feriados: ['data', 'nome'], Ferias: ['inicio', 'fim', 'nome']
 };
 const VALORES = {
-  'Aulas.tipo': ['Regular', 'Reposição', 'Avulsa', 'Experimental'],
+  'Aulas.tipo': ['Regular', 'Reposição', 'Avulsa', 'Experimental', 'Colônia de férias'],
   'Aulas.status': ['', 'Presente', 'Falta', 'Reposição agendada', 'Reposição realizada', 'Cancelada'],
   'Feriados.aula': ['', 'Sim', 'Não'],
   'Aulas.modalidade': ['', 'Presencial', 'Online'],
   'Matriculas.status': ['Ativa', 'Concluída', 'Trancada', 'Saiu', 'Experimental'],
   'Movimentacoes.tipo': ['Entrada', 'Saída', 'Trancamento', 'Retorno', 'Conclusão', 'Troca de horário', 'Certificado'],
-  'Avaliacoes.tipo': ['Final'],
+  'Avaliacoes.tipo': ['Final', 'Anual'],
   'Avaliacoes.conceito': ['Excelente', 'Muito bom', 'Bom', 'Regular', 'Precisa melhorar'],
   'Matriculas.modalidade': ['Presencial', 'Online'],
   'Matriculas.dia': ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
@@ -165,6 +165,13 @@ function executar(req, u) {
     case 'movimentar':
       exigir(u, PERFIS_GESTAO);
       return movimentar(req, u);
+    case 'estoquePremio':
+      exigir(u, PERFIS_GESTAO);
+      return estoquePremio(req, u);
+    case 'avaliacaoAnual':
+      exigir(u, PERFIS_OPERACAO);
+      exigirAreaDaMatricula(u, req.matriculaId);
+      return avaliacaoAnual(req, u);
     case 'avaliacaoFinal':
       exigir(u, PERFIS_OPERACAO);
       exigirAreaDaMatricula(u, req.matriculaId);
@@ -342,6 +349,9 @@ function garantirColunasNovas() {
   garantirColuna('Aulas', 11, 'ProfessorID', 'ProfessorID (aula experimental)', 180);
   garantirColuna('Modulos', 6, 'Fase', 'Fase (opcional)', 130);
   garantirColuna('Progresso', 6, 'Nota', 'Nota do módulo (0 a 10)', 150);
+  garantirColuna('Premios', 5, 'Estoque', 'Estoque (vazio = sem controle)', 150);
+  garantirColuna('Avaliacoes', 9, 'Pontos fortes', 'Pontos fortes (avaliação anual)', 200);
+  garantirColuna('Avaliacoes', 10, 'A desenvolver', 'A desenvolver (avaliação anual)', 200);
 }
 
 function lerTabela(nome) {
@@ -352,6 +362,11 @@ function lerTabela(nome) {
   if (nome === 'Aulas') garantirColuna('Aulas', 11, 'ProfessorID', 'ProfessorID (aula experimental)', 180);
   if (nome === 'Modulos') garantirColuna('Modulos', 6, 'Fase', 'Fase (opcional)', 130);
   if (nome === 'Progresso') garantirColuna('Progresso', 6, 'Nota', 'Nota do módulo (0 a 10)', 150);
+  if (nome === 'Premios') garantirColuna('Premios', 5, 'Estoque', 'Estoque (vazio = sem controle)', 150);
+  if (nome === 'Avaliacoes') {
+    garantirColuna('Avaliacoes', 9, 'Pontos fortes', 'Pontos fortes (avaliação anual)', 200);
+    garantirColuna('Avaliacoes', 10, 'A desenvolver', 'A desenvolver (avaliação anual)', 200);
+  }
   const campos = SCHEMA[nome];
   const n = campos.length;
   let sh = planilha().getSheetByName(nome);
@@ -408,6 +423,10 @@ function validar(nome, reg) {
   });
   if (nome === 'Pontos' && !(Number(reg.pontos) > 0)) throw falha('VALIDACAO', 'Pontos deve ser maior que zero.');
   if (nome === 'Premios' && !(Number(reg.custo) > 0)) throw falha('VALIDACAO', 'O custo deve ser maior que zero.');
+  if (nome === 'Premios' && reg.estoque !== '' && reg.estoque !== null && reg.estoque !== undefined) {
+    const e = Number(reg.estoque);
+    if (!isFinite(e) || e < 0 || Math.floor(e) !== e) throw falha('VALIDACAO', 'O estoque deve ser um número inteiro, zero ou maior (ou fique em branco para não controlar).');
+  }
   if (nome === 'Escala') {
     const h = function (x) { const m = String(x).match(/^(\d{1,2}):(\d{2})$/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
     if (h(reg.inicio) < 0 || h(reg.fim) < 0) throw falha('VALIDACAO', 'Horário inválido na escala.');
@@ -426,8 +445,8 @@ const ABAS_AUTO = {
     larguras: [90, 90, 90, 110, 120, 200, 280, 200]
   },
   Avaliacoes: {
-    titulos: ['ID', 'MatriculaID', 'Tipo', 'Data', 'Conceito', 'Nota', 'Comentário', 'ProfessorID'],
-    larguras: [90, 110, 70, 90, 130, 60, 320, 110]
+    titulos: ['ID', 'MatriculaID', 'Tipo', 'Data', 'Conceito', 'Nota', 'Comentário', 'ProfessorID', 'Pontos fortes (avaliação anual)', 'A desenvolver (avaliação anual)'],
+    larguras: [90, 110, 70, 90, 130, 60, 320, 110, 200, 200]
   },
   Feriados: {
     titulos: ['ID', 'Data', 'Nome do feriado ou dia sem aula', 'Tem aula? (Sim/Não)'],
@@ -765,9 +784,16 @@ function avaliacaoFinal(req, u) {
   return { ok: true, mudancas: mudancas };
 }
 
+function estoqueDe(premio) {
+  const v = premio.estoque;
+  return v === '' || v === null || v === undefined || !isFinite(Number(v)) ? null : Number(v);
+}
+
 function resgatar(alunoId, premioId, u) {
   const premio = lerTabela('Premios').registros.find(function (p) { return p.id === premioId; });
   if (!premio || String(premio.ativo).toLowerCase() === 'não') throw falha('VALIDACAO', 'Prêmio não disponível.');
+  const estoque = estoqueDe(premio);
+  if (estoque !== null && estoque <= 0) throw falha('VALIDACAO', 'Sem estoque: "' + premio.nome + '" acabou. Adicione estoque no catálogo de prêmios.');
   const aluno = lerTabela('Alunos').registros.find(function (a) { return a.id === alunoId; });
   if (!aluno) throw falha('VALIDACAO', 'Aluno não encontrado.');
   let saldo = 0;
@@ -779,7 +805,52 @@ function resgatar(alunoId, premioId, u) {
   const reg = salvarRegistro('Pontos', {
     data: hojeIso(), alunoId: alunoId, tipo: 'Resgate', pontos: Number(premio.custo), descricao: 'Resgate: ' + premio.nome, moduloId: ''
   }, u);
-  return { ok: true, mudancas: { pontos: [reg] } };
+  const mudancas = { pontos: [reg] };
+  // desconta uma unidade do estoque (prêmio sem controle de estoque não muda)
+  if (estoque !== null) mudancas.premios = [salvarRegistro('Premios', Object.assign({}, premio, { estoque: estoque - 1 }), u)];
+  return { ok: true, mudancas: mudancas };
+}
+
+// Entrada de estoque: soma a quantidade ao estoque do prêmio (se ele não tinha controle, passa a ter, começando por essa quantidade)
+function estoquePremio(req, u) {
+  const premio = lerTabela('Premios').registros.find(function (p) { return p.id === req.premioId; });
+  if (!premio) throw falha('VALIDACAO', 'Prêmio não encontrado.');
+  const qtd = Number(req.quantidade);
+  if (!isFinite(qtd) || Math.floor(qtd) !== qtd || qtd < 1 || qtd > 100000) throw falha('VALIDACAO', 'Informe uma quantidade inteira de 1 em diante.');
+  const atual = estoqueDe(premio);
+  const novo = salvarRegistro('Premios', Object.assign({}, premio, { estoque: (atual === null ? 0 : atual) + qtd }), u);
+  return { ok: true, mudancas: { premios: [novo] } };
+}
+
+// Avaliação de desempenho anual do aluno (uma por aluno e ano). Só pode ser criada de 24/11 a 14/12.
+function avaliacaoAnual(req, u) {
+  const mats = lerTabela('Matriculas').registros;
+  const ancora = mats.find(function (m) { return m.id === req.matriculaId; });
+  if (!ancora || ancora.alunoId !== req.alunoId) throw falha('VALIDACAO', 'Matrícula não encontrada para este aluno.');
+  if (ancora.status === 'Experimental') throw falha('VALIDACAO', 'Aluno em aula experimental não tem avaliação anual.');
+  const data = req.data || hojeIso();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw falha('VALIDACAO', 'Data inválida.');
+  const ano = data.slice(0, 4);
+  const idsAluno = mats.filter(function (m) { return m.alunoId === req.alunoId; }).map(function (m) { return m.id; });
+  const existente = lerTabela('Avaliacoes').registros.find(function (a) {
+    return a.tipo === 'Anual' && idsAluno.indexOf(a.matriculaId) > -1 && String(a.data).slice(0, 4) === ano;
+  });
+  const md = hojeIso().slice(5, 10);
+  if (!existente && (md < '11-24' || md > '12-14')) throw falha('VALIDACAO', 'A avaliação anual só pode ser feita de 24/11 a 14/12.');
+  if (!req.conceito) throw falha('VALIDACAO', 'Escolha o conceito.');
+  let nota = '';
+  if (req.nota !== '' && req.nota !== null && req.nota !== undefined) {
+    nota = Number(req.nota);
+    if (!isFinite(nota) || nota < 0 || nota > 10) throw falha('VALIDACAO', 'A nota deve estar entre 0 e 10.');
+  }
+  const professorId = String(req.professorId || '').trim();
+  if (professorId && !lerTabela('Professores').registros.some(function (p) { return p.id === professorId; })) throw falha('VALIDACAO', 'Professor não encontrado.');
+  const avaliacao = salvarRegistro('Avaliacoes', {
+    id: existente ? existente.id : undefined, matriculaId: existente ? existente.matriculaId : ancora.id, tipo: 'Anual', data: data,
+    conceito: String(req.conceito), nota: nota, comentario: String(req.comentario || '').trim().slice(0, 1000), professorId: professorId,
+    pontosFortes: String(req.pontosFortes || '').trim().slice(0, 400), aDesenvolver: String(req.aDesenvolver || '').trim().slice(0, 400)
+  }, u);
+  return { ok: true, mudancas: { avaliacoes: [avaliacao] } };
 }
 
 // "João  da Silva" e "joao da silva" são o mesmo nome

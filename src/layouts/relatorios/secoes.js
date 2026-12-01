@@ -4,14 +4,12 @@ import Chart from "react-apexcharts";
 
 import { Card } from "@mui/material";
 import {
-  IoAlertCircleOutline,
   IoCalendarOutline,
   IoChevronDown,
   IoGridOutline,
   IoPeopleOutline,
   IoRepeatOutline,
   IoRibbonOutline,
-  IoSpeedometerOutline,
   IoStatsChartOutline,
   IoTrendingDown,
   IoFunnelOutline,
@@ -481,159 +479,105 @@ export function OcupacaoGrade({ dados }) {
 }
 OcupacaoGrade.propTypes = { dados: PropTypes.object.isRequired };
 
-/* 5. carga por professor */
-export function CargaProfessor({ lista }) {
-  return (
-    <CartaoSecao titulo="Carga por professor" subtitulo="Aulas atendidas e faltas dos alunos em cada professor" icone={IoPeopleOutline} cor="#A060FF">
-      {lista.length === 0 ? (
-        <Vazio texto="Sem dados: cadastre a escala dos professores para ver a carga de cada um." />
-      ) : (
-        <>
-          <VuiBox sx={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 420 }}>
-              <thead>
-                <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-                  <th style={{ ...estiloTh, textAlign: "left" }}>Professor</th>
-                  <th style={{ ...estiloTh, textAlign: "center" }}>Turnos</th>
-                  <th style={{ ...estiloTh, textAlign: "center" }}>Atendimentos</th>
-                  <th style={{ ...estiloTh, textAlign: "center" }}>Faltas</th>
-                  <th style={{ ...estiloTh, textAlign: "center" }}>% faltas</th>
-                  <th style={{ ...estiloTh, textAlign: "center" }}>Sem registro</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lista.map((p) => (
-                  <tr key={p.professorId} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                    <td style={{ padding: "10px" }}>
-                      <VuiBox display="flex" alignItems="center" gap="8px">
-                        <VuiBox sx={{ width: 10, height: 10, borderRadius: "50%", background: /^#[0-9a-fA-F]{6}$/.test(p.cor || "") ? p.cor : "#8A8A8A", flexShrink: 0 }} />
-                        <VuiTypography variant="button" color="white" fontWeight="bold" sx={{ fontSize: "13px" }}>
-                          {p.nome}
-                        </VuiTypography>
-                      </VuiBox>
-                    </td>
-                    <td style={{ textAlign: "center", padding: "10px" }}>
-                      <VuiTypography variant="button" color="white">
-                        {p.turnos}
-                      </VuiTypography>
-                    </td>
-                    <td style={{ textAlign: "center", padding: "10px" }}>
-                      <VuiTypography variant="button" color="white">
-                        {p.atendimentos}
-                      </VuiTypography>
-                    </td>
-                    <td style={{ textAlign: "center", padding: "10px" }}>
-                      <VuiTypography variant="button" color="white">
-                        {p.faltas}
-                      </VuiTypography>
-                    </td>
-                    <td style={{ textAlign: "center", padding: "10px" }}>
-                      <VuiTypography variant="button" color={p.pctFaltas <= 10 ? "success" : p.pctFaltas <= 20 ? "warning" : "error"} fontWeight="bold">
-                        {p.pctFaltas}%
-                      </VuiTypography>
-                    </td>
-                    <td style={{ textAlign: "center", padding: "10px" }}>
-                      <VuiTypography variant="button" color={p.semRegistro ? "warning" : "text"}>
-                        {p.semRegistro}
-                      </VuiTypography>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </VuiBox>
-          <VuiTypography variant="caption" color="text" sx={{ display: "block", fontSize: "10px", mt: 1 }}>
-            O professor de cada aula vem da escala; horário com mais de um professor conta para todos. Turno = dia e horário com pelo menos um aluno presente. “Sem registro” são aulas passadas em que ninguém marcou presença ou falta.
-          </VuiTypography>
-        </>
-      )}
-    </CartaoSecao>
-  );
-}
-CargaProfessor.propTypes = { lista: PropTypes.array.isRequired };
+/* experimentais feitas e convertidas por professor (linha enxuta; os alunos aparecem ao clicar) */
+const COR_RESULTADO = { convertido: "#01B574", decidindo: "#FFB547", faltou: "#E31A1A", agendada: "#2CD9FF", semregistro: "#A060FF" };
 
-/* 8. tempo médio por módulo */
-// Compacto: uma linha por módulo e altura máxima fixa (rolagem interna), para cursos com muitos módulos não esticarem o card.
-export function TempoPorModulo({ cursos }) {
-  const [sel, setSel] = useState(null);
-  const [ordem, setOrdem] = useState("curso");
-  const atual = cursos.find((c) => c.cursoId === sel) || cursos[0];
-  const maximo = atual ? Math.max(1, ...atual.itens.map((i) => i.mediaDias || 0)) : 1;
-  const itens = useMemo(() => {
-    if (!atual) return [];
-    if (ordem === "curso") return atual.itens;
-    return [...atual.itens].sort((a, b) => (a.mediaDias === null) - (b.mediaDias === null) || (b.mediaDias || 0) - (a.mediaDias || 0));
-  }, [atual, ordem]);
-  const lentos = atual ? atual.itens.filter((i) => i.lento).length : 0;
+export function ExperimentaisPorProfessor({ dados, onAbrirAluno }) {
+  const [aberto, setAberto] = useState(null);
+  const alternar = (id) => setAberto((x) => (x === id ? null : id));
   return (
-    <CartaoSecao titulo="Tempo médio por módulo" subtitulo="Dias que os alunos levam em cada módulo (histórico completo)" icone={IoSpeedometerOutline} cor="#01B574">
-      {!atual ? (
-        <Vazio texto="Ainda não há módulos concluídos para calcular." />
+    <CartaoSecao
+      titulo="Experimentais por professor"
+      subtitulo="Aulas experimentais feitas e quantas viraram matrícula. Clique no professor para ver os alunos."
+      icone={IoPeopleOutline}
+      cor="#A060FF"
+    >
+      {dados.lista.length === 0 ? (
+        <Vazio texto="Nenhuma aula experimental no período." />
       ) : (
         <>
-          <VuiBox display="flex" gap="6px" flexWrap="wrap" mb={1.5}>
-            {cursos.map((c) => (
-              <VuiButton
-                key={c.cursoId}
-                size="small"
-                color="info"
-                variant={atual.cursoId === c.cursoId ? "contained" : "outlined"}
-                onClick={() => setSel(c.cursoId)}
-                sx={{ borderRadius: "16px", textTransform: "none", fontSize: "11px", px: 1.5, py: 0.3 }}
-              >
-                {c.curso}
-              </VuiButton>
+          <VuiBox sx={{ display: "grid", gridTemplateColumns: "minmax(120px, 1fr) 64px 64px 84px 18px", gap: "8px", px: "10px", pb: "6px" }}>
+            {["Professor", "Feitas", "Convertidas", "Conversão", ""].map((t, i) => (
+              <VuiTypography key={t || "x"} variant="caption" color="text" sx={{ fontSize: "10px", textTransform: "uppercase", textAlign: i === 0 ? "left" : "center" }}>
+                {t}
+              </VuiTypography>
             ))}
           </VuiBox>
-          <VuiBox display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="8px" mb={1}>
-            <VuiTypography variant="caption" color="text" sx={{ fontSize: "11px" }}>
-              {atual.itens.length} módulo(s) · média do curso {fmt(atual.mediaCurso)} dias
-              {lentos > 0 && <span style={{ color: "#E31A1A" }}> · {lentos} mais lento(s) que a média</span>}
-            </VuiTypography>
-            <VuiBox display="flex" gap="4px">
-              {[["curso", "Ordem do curso"], ["lentos", "Mais lentos primeiro"]].map(([v, rotulo]) => (
-                <VuiButton
-                  key={v}
-                  size="small"
-                  color="info"
-                  variant={ordem === v ? "contained" : "text"}
-                  onClick={() => setOrdem(v)}
-                  sx={{ borderRadius: "7px", textTransform: "none", fontSize: "10px", px: 1, py: 0.2, minHeight: 0 }}
+          {dados.lista.map((g) => {
+            const id = g.professorId || "sem";
+            const abertoAqui = aberto === id;
+            return (
+              <VuiBox key={id} sx={{ mb: "8px", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.08)", overflow: "hidden" }}>
+                <VuiBox
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={abertoAqui}
+                  onClick={() => alternar(id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      alternar(id);
+                    }
+                  }}
+                  sx={{ display: "grid", gridTemplateColumns: "minmax(120px, 1fr) 64px 64px 84px 18px", gap: "8px", alignItems: "center", p: "10px", cursor: "pointer", background: abertoAqui ? "rgba(255,255,255,0.06)" : "transparent", "&:hover": { background: "rgba(255,255,255,0.06)" } }}
                 >
-                  {rotulo}
-                </VuiButton>
-              ))}
-            </VuiBox>
-          </VuiBox>
-          <VuiBox sx={{ maxHeight: 300, overflowY: "auto", pr: "6px" }}>
-            {itens.map((i) => (
-              <VuiBox
-                key={i.moduloId}
-                title={`${i.ordem}. ${i.nome}: ${i.mediaDias !== null ? `${fmt(i.mediaDias)} dias em média` : "sem conclusões"} · ${i.concluidos} concluído(s)${i.andamento > 0 ? ` · ${i.andamento} em andamento${i.atrasados ? ` (${i.atrasados} acima de 1,5× a média)` : ""}` : ""}`}
-                sx={{ display: "grid", gridTemplateColumns: "minmax(110px, 40%) 1fr 58px", gap: "10px", alignItems: "center", mb: "7px" }}
-              >
-                <VuiTypography variant="caption" color="white" fontWeight="medium" sx={{ fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {i.ordem}. {i.nome}
-                </VuiTypography>
-                <VuiBox sx={{ height: 7, borderRadius: "4px", background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
-                  <VuiBox sx={{ width: `${i.mediaDias ? Math.max(4, (i.mediaDias / maximo) * 100) : 0}%`, height: "100%", borderRadius: "4px", background: i.lento ? "#E31A1A" : atual.cor }} />
+                  <VuiBox display="flex" alignItems="center" gap="8px" sx={{ minWidth: 0 }}>
+                    <VuiBox sx={{ width: 10, height: 10, borderRadius: "50%", background: /^#[0-9a-fA-F]{6}$/.test(g.cor || "") ? g.cor : "#8A8A8A", flexShrink: 0 }} />
+                    <VuiTypography variant="button" color="white" fontWeight="bold" sx={{ fontSize: "13px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {g.nome}
+                    </VuiTypography>
+                  </VuiBox>
+                  <VuiTypography variant="button" color="white" fontWeight="bold" sx={{ textAlign: "center" }}>
+                    {g.feitas}
+                  </VuiTypography>
+                  <VuiTypography variant="button" color="white" fontWeight="bold" sx={{ textAlign: "center" }}>
+                    {g.convertidas}
+                  </VuiTypography>
+                  <VuiTypography variant="button" fontWeight="bold" sx={{ textAlign: "center", color: g.taxa === null ? "#8c9ba5" : g.taxa >= 50 ? "#01B574" : g.taxa >= 25 ? "#FFB547" : "#E31A1A" }}>
+                    {g.taxa === null ? "—" : `${g.taxa}%`}
+                  </VuiTypography>
+                  <IoChevronDown size="14px" color="#fff" style={{ transition: "transform 0.2s", transform: abertoAqui ? "rotate(180deg)" : "rotate(0deg)" }} />
                 </VuiBox>
-                <VuiTypography variant="caption" color="text" sx={{ fontSize: "11px", textAlign: "right", whiteSpace: "nowrap" }}>
-                  <strong style={{ color: i.lento ? "#E31A1A" : "#fff" }}>{i.mediaDias !== null ? `${fmt(i.mediaDias)} d` : "—"}</strong>
-                  {i.andamento > 0 && <span style={{ color: i.atrasados ? "#FFB547" : "inherit" }}> ·{i.andamento}</span>}
-                </VuiTypography>
+                {abertoAqui && (
+                  <VuiBox sx={{ px: "12px", pb: "10px", background: "rgba(0,0,0,0.12)" }}>
+                    <VuiTypography variant="caption" color="text" sx={{ display: "block", fontSize: "10px", py: "6px" }}>
+                      {g.marcadas} aluno(s) com aula experimental marcada · {g.feitas} compareceram · {g.convertidas} se matricularam
+                    </VuiTypography>
+                    {g.alunos.map((al) => (
+                      <VuiBox key={al.alunoId} sx={{ py: "6px", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                        <VuiBox display="flex" justifyContent="space-between" alignItems="baseline" gap="8px" flexWrap="wrap">
+                          <VuiTypography variant="caption" color="white" fontWeight="medium" onClick={() => onAbrirAluno(al.alunoId)} sx={{ cursor: "pointer", fontSize: "12px", "&:hover": { textDecoration: "underline" } }}>
+                            {al.nome}
+                          </VuiTypography>
+                          <VuiTypography variant="caption" sx={{ fontSize: "10px", fontWeight: "bold", color: COR_RESULTADO[al.resultado], background: `${COR_RESULTADO[al.resultado]}22`, px: 1, py: 0.2, borderRadius: "10px" }}>
+                            {al.rotulo}
+                          </VuiTypography>
+                        </VuiBox>
+                        <VuiTypography variant="caption" color="text" sx={{ display: "block", fontSize: "11px" }}>
+                          {al.curso} · experimental em {formatarData(al.data)}
+                          {al.detalhe ? ` · ${al.detalhe}` : ""}
+                        </VuiTypography>
+                        {al.obs && (
+                          <VuiTypography variant="caption" color="text" sx={{ display: "block", fontSize: "11px", fontStyle: "italic" }}>
+                            “{al.obs}”
+                          </VuiTypography>
+                        )}
+                      </VuiBox>
+                    ))}
+                  </VuiBox>
+                )}
               </VuiBox>
-            ))}
-          </VuiBox>
+            );
+          })}
           <VuiTypography variant="caption" color="text" sx={{ display: "block", fontSize: "10px", mt: 1 }}>
-            Conta da conclusão do módulo anterior (ou do início da matrícula). “·N” é quantos alunos estão no módulo agora (laranja se algum passou de 1,5× a média). Passe o mouse na linha para ver os detalhes.
+            Total: {dados.total.feitas} feita(s), {dados.total.convertidas} convertida(s){dados.total.taxa !== null ? ` (${dados.total.taxa}%)` : ""}. O professor é o da aula experimental a que o aluno compareceu; aulas sem professor informado ficam em “Sem professor definido”.
           </VuiTypography>
         </>
       )}
     </CartaoSecao>
   );
 }
-TempoPorModulo.propTypes = { cursos: PropTypes.array.isRequired };
+ExperimentaisPorProfessor.propTypes = { dados: PropTypes.object.isRequired, onAbrirAluno: PropTypes.func.isRequired };
 
 /* performance por curso, em accordion por grupo */
 export function PerformanceAgrupada({ grupos }) {

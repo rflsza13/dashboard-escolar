@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useHistory } from "react-router-dom";
 
 import Grid from "@mui/material/Grid";
@@ -17,7 +17,8 @@ import { IoSchool, IoCheckmarkDone, IoCloseCircle, IoRepeat, IoCalendar, IoCheck
 
 import { useEscola } from "context/escola";
 import {
-  TIPO_CERTIFICADO, certificadosPendentes, cursosNoFim,
+  TIPO_CERTIFICADO, avaliacaoAnualDoAluno, certificadosPendentes, cursosNoFim, janelaAvaliacaoAnual,
+  DIAS_GRADE, DIAS_LONGOS, INTERVALOS_GRADE, faixaDaAula, horaParaMin, siglaDia,
   alertasDeRisco, andamentoPorHorario, DEFAULT_CONFIG, feriadoDaData, formatarData, marcada, ehFalta, ehPresenca, escalaDoDia, faltasSemReposicao, fimDaAula, hojeIso, montarSessoes,
   rankingFaltas, segundaDaSemana, somarDias,
 } from "utils/escola";
@@ -29,17 +30,45 @@ import RelogioCard from "layouts/dashboard/components/RelogioCard";
 
 const icone = (Comp) => <Comp size="22px" color="white" />;
 
+function faixaAtualDoMomento() {
+  const now = new Date();
+  const minAtual = now.getHours() * 60 + now.getMinutes();
+  let melhor = null;
+  let melhorIni = -1;
+  INTERVALOS_GRADE.forEach((faixa) => {
+    const [a, b] = faixa.split(" - ");
+    const ini = horaParaMin(a);
+    const fim = horaParaMin(b);
+    if (minAtual >= ini && minAtual < fim && ini > melhorIni) {
+      melhor = faixa;
+      melhorIni = ini;
+    }
+  });
+  return melhor;
+}
+
 function Dashboard() {
   const { dados, recursos, pode, user, marcarSessao, salvar, toast } = useEscola();
   const history = useHistory();
   const [aula, setAula] = useState(null);
+  const [faixaAtual, setFaixaAtual] = useState(faixaAtualDoMomento);
+  const [verTodasAulas, setVerTodasAulas] = useState(false);
   const hoje = hojeIso();
   const cfg = { ...DEFAULT_CONFIG, ...dados.config };
+
+  useEffect(() => {
+    const timer = setInterval(() => setFaixaAtual(faixaAtualDoMomento()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   const sessoesHoje = useMemo(() => montarSessoes(dados, hoje, hoje), [dados, hoje]);
   const segunda = segundaDaSemana(hoje);
   const sessoesSemana = useMemo(() => montarSessoes(dados, segunda, somarDias(segunda, 5)), [dados, segunda]);
   const horariosDoDia = useMemo(() => andamentoPorHorario(sessoesHoje), [sessoesHoje]);
+  const horariosExibidos = useMemo(
+    () => (verTodasAulas ? horariosDoDia : horariosDoDia.filter((g) => faixaAtual && faixaDaAula(g.hora) === faixaAtual)),
+    [verTodasAulas, horariosDoDia, faixaAtual]
+  );
   const feriadoHoje = feriadoDaData(dados, hoje);
   const ranking = useMemo(() => rankingFaltas(dados, hoje, Number(cfg.rankingDias) || 90, 8), [dados, hoje, cfg.rankingDias]);
   const semReposicao = useMemo(() => faltasSemReposicao(dados, hoje, 60), [dados, hoje]);
@@ -50,6 +79,29 @@ function Dashboard() {
     () => emRisco.filter(({ motivos }) => motivos.some((m) => m.includes("faltas seguidas"))),
     [emRisco]
   );
+
+  // avaliação de desempenho anual: janela de 3 semanas (24/11 a 14/12), contando quantos alunos de HOJE faltam avaliar
+  const janelaAnual = janelaAvaliacaoAnual(hoje);
+  const diaHoje = siglaDia(hoje);
+  const nomeDiaHoje = DIAS_LONGOS[diaHoje] || diaHoje;
+  const avaliacaoAnual = useMemo(() => {
+    if (!recursos.avaliacoes || !janelaAnual.aberta) return null;
+    const matsAtivas = dados.matriculas.filter((m) => m.status === "Ativa");
+    const comAtiva = new Set(matsAtivas.map((m) => m.alunoId));
+    const comAulaHoje = new Set(matsAtivas.filter((m) => m.dia === diaHoje).map((m) => m.alunoId));
+    const elegiveis = dados.alunos.filter((a) => comAtiva.has(a.id));
+    const feitosTotal = elegiveis.filter((a) => !!avaliacaoAnualDoAluno(dados, a.id, janelaAnual.ano)).length;
+    const elegiveisHoje = elegiveis.filter((a) => comAulaHoje.has(a.id));
+    const faltamHoje = elegiveisHoje.filter((a) => !avaliacaoAnualDoAluno(dados, a.id, janelaAnual.ano)).length;
+    return {
+      total: elegiveis.length,
+      feitos: feitosTotal,
+      faltamTotal: elegiveis.length - feitosTotal,
+      totalHoje: elegiveisHoje.length,
+      faltamHoje,
+      ehDiaGrade: DIAS_GRADE.includes(diaHoje),
+    };
+  }, [dados, recursos.avaliacoes, janelaAnual.aberta, janelaAnual.ano, diaHoje]);
 
   // cursos chegando ao fim e certificados a emitir
   const noFim = useMemo(() => cursosNoFim(dados), [dados]);
@@ -101,53 +153,7 @@ function Dashboard() {
           </Grid>
         </VuiBox>
 
-        {certificados.length > 0 && (
-          <VuiBox mb={3}>
-            <Card sx={{ borderLeft: "4px solid #FFD93D" }}>
-              <VuiBox display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="8px" mb="4px">
-                <VuiBox display="flex" alignItems="center" gap="10px">
-                  <IoRibbonOutline size="22px" color="#FFD93D" />
-                  <VuiTypography variant="lg" color="white" fontWeight="bold">
-                    Certificados para emitir
-                  </VuiTypography>
-                </VuiBox>
-                <VuiTypography variant="caption" sx={{ background: "rgba(255,217,61,0.16)", color: "#FFD93D", px: 1.2, py: 0.3, borderRadius: "20px", fontWeight: "bold" }}>
-                  {certificados.length} {certificados.length === 1 ? "aluno concluiu" : "alunos concluíram"} o curso
-                </VuiTypography>
-              </VuiBox>
-              <VuiTypography variant="button" color="text" fontWeight="regular" mb="14px" sx={{ display: "block" }}>
-                Conclusões dos últimos 90 dias sem certificado emitido.
-              </VuiTypography>
-              <Grid container spacing={1.5}>
-                {certificados.slice(0, 6).map((c) => (
-                  <Grid item xs={12} md={6} xl={4} key={c.matriculaId}>
-                    <VuiBox sx={{ p: "10px 12px", borderRadius: "12px", borderLeft: `4px solid ${c.cor}`, background: `${c.cor}1A`, height: "100%" }}>
-                      <VuiTypography variant="button" color="white" fontWeight="medium" onClick={() => history.push(`/alunos/${c.alunoId}`)} sx={{ display: "block", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>
-                        {c.aluno}
-                      </VuiTypography>
-                      <VuiTypography variant="caption" color="text" sx={{ display: "block" }}>
-                        {c.curso} · concluído em {formatarData(c.concluidoEm)}
-                      </VuiTypography>
-                      {pode.admin && (
-                        <VuiBox mt={1}>
-                          <VuiButton size="small" color="success" variant="outlined" onClick={() => marcarCertificado(c)}>
-                            Marcar como emitido
-                          </VuiButton>
-                        </VuiBox>
-                      )}
-                    </VuiBox>
-                  </Grid>
-                ))}
-              </Grid>
-              {certificados.length > 6 && (
-                <VuiTypography variant="caption" color="text" sx={{ display: "block", mt: 1.5 }}>
-                  + {certificados.length - 6} aluno(s) com certificado pendente.
-                </VuiTypography>
-              )}
-            </Card>
-          </VuiBox>
-        )}
-
+        {/* 1. KPIs do dia logo abaixo do relógio e atalho da grade */}
         <VuiBox mb={3}>
           <Grid container spacing={3}>
             <Grid item xs={12} md={6} xl={3}>
@@ -165,14 +171,120 @@ function Dashboard() {
           </Grid>
         </VuiBox>
 
+        {/* 2. Avisos sazonais / pendências (lado a lado quando ambos ativos para evitar espaços vazios) */}
+        {((avaliacaoAnual && avaliacaoAnual.total > 0 && pode.professor) || certificados.length > 0) && (
+          <VuiBox mb={3}>
+            <Grid container spacing={3}>
+              {avaliacaoAnual && avaliacaoAnual.total > 0 && pode.professor && (
+                <Grid item xs={12} md={certificados.length > 0 ? 5 : 12}>
+                  <Card sx={{ borderLeft: "4px solid #FFB547", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                    <VuiBox>
+                      <VuiBox display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="8px" mb="6px">
+                        <VuiTypography variant="lg" color="white" fontWeight="bold">
+                          Avaliação anual {janelaAnual.ano}
+                        </VuiTypography>
+                        <VuiTypography variant="caption" sx={{ background: "rgba(255,181,71,0.16)", color: "#FFB547", px: 1.2, py: 0.3, borderRadius: "20px", fontWeight: "bold" }}>
+                          {avaliacaoAnual.feitos} de {avaliacaoAnual.total} feitas
+                        </VuiTypography>
+                      </VuiBox>
+                      <VuiTypography variant="h4" color={avaliacaoAnual.ehDiaGrade && avaliacaoAnual.faltamHoje === 0 ? "success" : "warning"} fontWeight="bold" mb="4px">
+                        {avaliacaoAnual.ehDiaGrade
+                          ? avaliacaoAnual.totalHoje === 0
+                            ? `Sem alunos hoje (${nomeDiaHoje})`
+                            : avaliacaoAnual.faltamHoje === 0
+                            ? `Tudo em dia hoje (${nomeDiaHoje}) ✓`
+                            : `${avaliacaoAnual.faltamHoje} ${avaliacaoAnual.faltamHoje === 1 ? "aluno falta" : "alunos faltam"} hoje (${nomeDiaHoje})`
+                          : `${avaliacaoAnual.faltamTotal} ${avaliacaoAnual.faltamTotal === 1 ? "aluno falta" : "alunos faltam"} no geral`}
+                      </VuiTypography>
+                      <VuiTypography variant="caption" color="text" sx={{ display: "block", mb: "14px" }}>
+                        Janela aberta até {formatarData(janelaAnual.fim)}.
+                        {avaliacaoAnual.ehDiaGrade && avaliacaoAnual.faltamTotal > 0 ? ` · ${avaliacaoAnual.faltamTotal} pendente(s) na escola.` : ""}
+                      </VuiTypography>
+                    </VuiBox>
+                    <VuiBox>
+                      <VuiButton size="small" color="warning" variant="contained" onClick={() => history.push("/avaliacao-anual")} sx={{ textTransform: "none" }}>
+                        Abrir avaliações anuais
+                      </VuiButton>
+                    </VuiBox>
+                  </Card>
+                </Grid>
+              )}
+
+              {certificados.length > 0 && (
+                <Grid item xs={12} md={avaliacaoAnual && avaliacaoAnual.total > 0 && pode.professor ? 7 : 12}>
+                  <Card sx={{ borderLeft: "4px solid #FFD93D", height: "100%" }}>
+                    <VuiBox display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="8px" mb="4px">
+                      <VuiBox display="flex" alignItems="center" gap="10px">
+                        <IoRibbonOutline size="22px" color="#FFD93D" />
+                        <VuiTypography variant="lg" color="white" fontWeight="bold">
+                          Certificados para emitir
+                        </VuiTypography>
+                      </VuiBox>
+                      <VuiTypography variant="caption" sx={{ background: "rgba(255,217,61,0.16)", color: "#FFD93D", px: 1.2, py: 0.3, borderRadius: "20px", fontWeight: "bold" }}>
+                        {certificados.length} {certificados.length === 1 ? "aluno concluiu" : "alunos concluíram"} o curso
+                      </VuiTypography>
+                    </VuiBox>
+                    <VuiTypography variant="button" color="text" fontWeight="regular" mb="14px" sx={{ display: "block" }}>
+                      Conclusões dos últimos 90 dias sem certificado emitido.
+                    </VuiTypography>
+                    <Grid container spacing={1.5}>
+                      {certificados.slice(0, 6).map((c) => (
+                        <Grid item xs={12} md={6} xl={4} key={c.matriculaId}>
+                          <VuiBox sx={{ p: "10px 12px", borderRadius: "12px", borderLeft: `4px solid ${c.cor}`, background: `${c.cor}1A`, height: "100%" }}>
+                            <VuiTypography variant="button" color="white" fontWeight="medium" onClick={() => history.push(`/alunos/${c.alunoId}`)} sx={{ display: "block", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>
+                              {c.aluno}
+                            </VuiTypography>
+                            <VuiTypography variant="caption" color="text" sx={{ display: "block" }}>
+                              {c.curso} · concluído em {formatarData(c.concluidoEm)}
+                            </VuiTypography>
+                            {pode.admin && (
+                              <VuiBox mt={1}>
+                                <VuiButton size="small" color="success" variant="outlined" onClick={() => marcarCertificado(c)}>
+                                  Marcar como emitido
+                                </VuiButton>
+                              </VuiBox>
+                            )}
+                          </VuiBox>
+                        </Grid>
+                      ))}
+                    </Grid>
+                    {certificados.length > 6 && (
+                      <VuiTypography variant="caption" color="text" sx={{ display: "block", mt: 1.5 }}>
+                        + {certificados.length - 6} aluno(s) com certificado pendente.
+                      </VuiTypography>
+                    )}
+                  </Card>
+                </Grid>
+              )}
+            </Grid>
+          </VuiBox>
+        )}
+
         <Grid container spacing={3}>
           <Grid item xs={12} xl={8}>
+            <VuiBox sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
             <Card>
-              <VuiTypography variant="lg" color="white" fontWeight="bold" mb="4px">
-                Andamento das aulas de hoje
-              </VuiTypography>
+              <VuiBox display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="8px" mb="4px">
+                <VuiTypography variant="lg" color="white" fontWeight="bold">
+                  Andamento das aulas de hoje
+                </VuiTypography>
+                <VuiBox display="flex" alignItems="center" gap="8px">
+                  {faixaAtual && !verTodasAulas && (
+                    <VuiTypography variant="caption" sx={{ background: "rgba(44,217,255,0.14)", color: "#2CD9FF", px: 1.2, py: 0.3, borderRadius: "20px", fontWeight: "bold" }}>
+                      Faixa atual: {faixaAtual}
+                    </VuiTypography>
+                  )}
+                  {horariosDoDia.length > 0 && (
+                    <VuiButton size="small" color="info" variant="text" onClick={() => setVerTodasAulas((v) => !v)} sx={{ textTransform: "none", fontSize: "11px", p: "2px 8px" }}>
+                      {verTodasAulas ? "Só faixa atual" : "Ver todas de hoje"}
+                    </VuiButton>
+                  )}
+                </VuiBox>
+              </VuiBox>
               <VuiTypography variant="button" color="text" fontWeight="regular" mb="20px" sx={{ display: "block" }}>
-                Por horário, só o que ainda falta registrar. Passe o mouse sobre o aluno para marcar presença ou falta na hora, ou clique para ver mais opções (reposição, reagendar…).
+                {verTodasAulas
+                  ? "Todos os horários de hoje (só o que falta registrar). Passe o mouse para marcar presença ou falta."
+                  : "Aulas da faixa horária atual. Passe o mouse sobre o aluno para marcar presença ou falta na hora, ou clique para mais opções."}
               </VuiTypography>
               {feriadoHoje && (
                 <VuiBox sx={{ mb: 2, p: "10px 14px", borderRadius: "12px", borderLeft: "4px solid #F5A524", background: "rgba(245,165,36,0.10)" }}>
@@ -184,17 +296,25 @@ function Dashboard() {
                   </VuiTypography>
                 </VuiBox>
               )}
-              {horariosDoDia.length === 0 && (
+              {horariosExibidos.length === 0 && (
                 <VuiTypography variant="button" color="text" fontWeight="regular">
-                  {feriadoHoje ? (feriadoHoje.origem === "ferias" ? "Sem aulas durante as férias." : "Sem aulas hoje.") : "Nenhuma aula marcada para hoje."}
+                  {feriadoHoje
+                    ? feriadoHoje.origem === "ferias"
+                      ? "Sem aulas durante as férias."
+                      : "Sem aulas hoje."
+                    : horariosDoDia.length === 0
+                    ? "Nenhuma aula marcada para hoje."
+                    : faixaAtual
+                    ? `Nenhuma aula na faixa atual (${faixaAtual}).`
+                    : "Fora do horário de aulas da grade no momento."}
                 </VuiTypography>
               )}
-              {horariosDoDia.length > 0 && horariosDoDia.every((g) => g.sessoes.every((s) => marcada(s.status))) && (
+              {horariosExibidos.length > 0 && horariosExibidos.every((g) => g.sessoes.every((s) => marcada(s.status))) && (
                 <VuiTypography variant="button" color="success" fontWeight="medium" sx={{ display: "block", mb: 2 }}>
-                  Todas as aulas de hoje já foram registradas.
+                  {verTodasAulas ? "Todas as aulas de hoje já foram registradas." : "Todas as aulas desta faixa horária já foram registradas."}
                 </VuiTypography>
               )}
-              {horariosDoDia.map((g) => {
+              {horariosExibidos.map((g) => {
                 const pendentes = g.sessoes.filter((s) => !marcada(s.status));
                 if (!pendentes.length) return null;
                 const pct = g.total ? (g.marcadas / g.total) * 100 : 0;
@@ -286,10 +406,78 @@ function Dashboard() {
                 );
               })}
             </Card>
+            {recursos.alertas && emRiscoUrgente.length > 0 && (
+              <Card sx={{ borderLeft: "4px solid #E31A1A" }}>
+                <VuiBox display="flex" justifyContent="space-between" alignItems="center" mb="4px">
+                  <VuiTypography variant="lg" color="white" fontWeight="bold">
+                    Alunos em risco crítico
+                  </VuiTypography>
+                  <VuiTypography variant="caption" sx={{ background: "rgba(227,36,43,0.18)", color: "#ff5a4f", px: 1.2, py: 0.3, borderRadius: "20px", fontWeight: "bold" }}>
+                    Urgente
+                  </VuiTypography>
+                </VuiBox>
+                <VuiTypography variant="button" color="text" fontWeight="regular" mb="16px" sx={{ display: "block" }}>
+                  Alunos com 3 ou mais faltas seguidas sem reposição
+                </VuiTypography>
+                <Grid container spacing={1.5}>
+                  {emRiscoUrgente.slice(0, 8).map(({ aluno, motivos }) => (
+                    <Grid item xs={12} sm={6} key={aluno.id}>
+                      <VuiBox onClick={() => history.push(`/alunos/${aluno.id}`)} sx={{ cursor: "pointer", p: "8px 10px", borderRadius: "12px", background: "rgba(227,36,43,0.08)", height: "100%", "&:hover": { background: "rgba(227,36,43,0.16)" } }}>
+                        <VuiTypography variant="button" color="white" fontWeight="medium" sx={{ display: "block" }}>
+                          {aluno.nome}
+                        </VuiTypography>
+                        <VuiTypography variant="caption" color="text">
+                          {motivos.join(" · ")}
+                        </VuiTypography>
+                      </VuiBox>
+                    </Grid>
+                  ))}
+                </Grid>
+                {emRiscoUrgente.length > 8 && (
+                  <VuiTypography variant="caption" color="text" sx={{ display: "block", mt: 1.5 }}>
+                    + {emRiscoUrgente.length - 8} aluno(s). Veja na página de Relatórios.
+                  </VuiTypography>
+                )}
+              </Card>
+            )}
+            </VuiBox>
           </Grid>
 
           <Grid item xs={12} xl={4}>
             <VuiBox sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            {recursos.professores && (
+              <Card>
+                <VuiTypography variant="lg" color="white" fontWeight="bold" mb="4px">
+                  Professores hoje
+                </VuiTypography>
+                <VuiTypography variant="button" color="text" fontWeight="regular" mb="16px" sx={{ display: "block" }}>
+                  Conforme a escala cadastrada
+                </VuiTypography>
+                {equipeHoje.length === 0 && (
+                  <VuiTypography variant="button" color="text" fontWeight="regular">
+                    Nenhum professor escalado para hoje.
+                  </VuiTypography>
+                )}
+                {equipeHoje.map((e) => (
+                  <VuiBox key={e.professor.id} display="flex" alignItems="flex-start" gap="10px" mb={1.5}>
+                    <VuiBox sx={{ width: 10, height: 10, borderRadius: "50%", background: /^#[0-9a-fA-F]{6}$/.test(e.professor.cor || "") ? e.professor.cor : "#F2F2F2", mt: "6px", flexShrink: 0 }} />
+                    <VuiBox>
+                      <VuiTypography variant="button" color="white" fontWeight="medium" sx={{ display: "block" }}>
+                        {e.professor.nome}
+                      </VuiTypography>
+                      <VuiTypography variant="caption" color="text">
+                        {e.faixas.map((f) => `${f.inicio}–${f.fim}${f.curso ? ` (${f.curso})` : ""}`).join(" · ")}
+                      </VuiTypography>
+                    </VuiBox>
+                  </VuiBox>
+                ))}
+                <VuiBox mt={1}>
+                  <VuiButton size="small" color="info" variant="text" onClick={() => history.push("/professores")}>
+                    Ver escala dos professores
+                  </VuiButton>
+                </VuiBox>
+              </Card>
+            )}
             <Card>
               <VuiTypography variant="lg" color="white" fontWeight="bold" mb="4px">
                 Cursos chegando ao fim
@@ -354,69 +542,6 @@ function Dashboard() {
                 </VuiBox>
               ))}
             </Card>
-            {recursos.alertas && emRiscoUrgente.length > 0 && (
-              <Card sx={{ borderLeft: "4px solid #E31A1A" }}>
-                <VuiBox display="flex" justifyContent="space-between" alignItems="center" mb="4px">
-                  <VuiTypography variant="lg" color="white" fontWeight="bold">
-                    Alunos em risco crítico
-                  </VuiTypography>
-                  <VuiTypography variant="caption" sx={{ background: "rgba(227,36,43,0.18)", color: "#ff5a4f", px: 1.2, py: 0.3, borderRadius: "20px", fontWeight: "bold" }}>
-                    Urgente
-                  </VuiTypography>
-                </VuiBox>
-                <VuiTypography variant="button" color="text" fontWeight="regular" mb="16px" sx={{ display: "block" }}>
-                  Alunos com 3 ou mais faltas seguidas sem reposição
-                </VuiTypography>
-                {emRiscoUrgente.slice(0, 8).map(({ aluno, motivos }) => (
-                  <VuiBox key={aluno.id} onClick={() => history.push(`/alunos/${aluno.id}`)} sx={{ cursor: "pointer", mb: "10px", p: "8px 10px", borderRadius: "12px", background: "rgba(227,36,43,0.08)", "&:hover": { background: "rgba(227,36,43,0.16)" } }}>
-                    <VuiTypography variant="button" color="white" fontWeight="medium" sx={{ display: "block" }}>
-                      {aluno.nome}
-                    </VuiTypography>
-                    <VuiTypography variant="caption" color="text">
-                      {motivos.join(" · ")}
-                    </VuiTypography>
-                  </VuiBox>
-                ))}
-                {emRiscoUrgente.length > 8 && (
-                  <VuiTypography variant="caption" color="text">
-                    + {emRiscoUrgente.length - 8} aluno(s). Veja na página de Relatórios.
-                  </VuiTypography>
-                )}
-              </Card>
-            )}
-            {recursos.professores && (
-              <Card>
-                <VuiTypography variant="lg" color="white" fontWeight="bold" mb="4px">
-                  Professores hoje
-                </VuiTypography>
-                <VuiTypography variant="button" color="text" fontWeight="regular" mb="16px" sx={{ display: "block" }}>
-                  Conforme a escala cadastrada
-                </VuiTypography>
-                {equipeHoje.length === 0 && (
-                  <VuiTypography variant="button" color="text" fontWeight="regular">
-                    Nenhum professor escalado para hoje.
-                  </VuiTypography>
-                )}
-                {equipeHoje.map((e) => (
-                  <VuiBox key={e.professor.id} display="flex" alignItems="flex-start" gap="10px" mb={1.5}>
-                    <VuiBox sx={{ width: 10, height: 10, borderRadius: "50%", background: /^#[0-9a-fA-F]{6}$/.test(e.professor.cor || "") ? e.professor.cor : "#F2F2F2", mt: "6px", flexShrink: 0 }} />
-                    <VuiBox>
-                      <VuiTypography variant="button" color="white" fontWeight="medium" sx={{ display: "block" }}>
-                        {e.professor.nome}
-                      </VuiTypography>
-                      <VuiTypography variant="caption" color="text">
-                        {e.faixas.map((f) => `${f.inicio}–${f.fim}${f.curso ? ` (${f.curso})` : ""}`).join(" · ")}
-                      </VuiTypography>
-                    </VuiBox>
-                  </VuiBox>
-                ))}
-                <VuiBox mt={1}>
-                  <VuiButton size="small" color="info" variant="text" onClick={() => history.push("/professores")}>
-                    Ver escala dos professores
-                  </VuiButton>
-                </VuiBox>
-              </Card>
-            )}
             </VuiBox>
           </Grid>
         </Grid>

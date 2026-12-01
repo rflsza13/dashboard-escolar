@@ -14,6 +14,7 @@ import { IoSave } from "react-icons/io5";
 
 import { useEscola } from "context/escola";
 import { DEFAULT_CONFIG, RECURSOS, TIPOS_CURSO, cursosComCor, recursoLigado, tipoDoCurso } from "utils/escola";
+import pkg from "../../../package.json";
 
 import BarraStatus from "layouts/shared/BarraStatus";
 import Feriados from "layouts/configuracoes/Feriados";
@@ -166,9 +167,24 @@ function Configuracoes() {
         <BarraStatus />
         <VuiBox display="flex" flexWrap="wrap" justifyContent="space-between" alignItems="center" gap="16px" mb={3}>
           <VuiBox>
-            <VuiTypography variant="h4" color="white" fontWeight="bold">
-              Configurações
-            </VuiTypography>
+            <VuiBox display="flex" alignItems="center" gap="10px" flexWrap="wrap">
+              <VuiTypography variant="h4" color="white" fontWeight="bold">
+                Configurações
+              </VuiTypography>
+              <VuiTypography
+                variant="caption"
+                sx={{
+                  background: "rgba(44, 217, 255, 0.14)",
+                  color: "#2CD9FF",
+                  px: 1.2,
+                  py: 0.3,
+                  borderRadius: "20px",
+                  fontWeight: "bold",
+                }}
+              >
+                v{pkg.version}
+              </VuiTypography>
+            </VuiBox>
             <VuiTypography variant="button" color="text" fontWeight="regular">
               Parâmetros da aba Config da planilha.{pode.config ? " As alterações são gravadas direto nela." : " Só o perfil Admin pode alterar."}
             </VuiTypography>

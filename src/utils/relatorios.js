@@ -13,7 +13,6 @@ import {
   faixaDaAula,
   horaParaMin,
   hojeIso,
-  montarSessoes,
   segundaDaSemana,
   siglaDia,
   somarDias,
@@ -388,92 +387,61 @@ export function ocupacaoGrade(dados) {
   };
 }
 
-/* ---------- 5. carga por professor ---------- */
-// O professor de cada aula vem da escala (e, nas experimentais, do cadastro da aula). Horário com mais de um professor conta para todos.
-export function cargaPorProfessor(dados, j, hoje = hojeIso()) {
-  if (!(dados.professores || []).length) return [];
-  let de = j.de;
-  if (!de) {
-    const datas = (dados.aulas || []).map((a) => dia(a.data)).filter(Boolean).sort();
-    de = datas[0] || hoje;
-  }
-  const por = {};
-  (dados.professores || []).forEach((p) => {
-    if (p.ativo !== "Não") por[p.nome] = { professorId: p.id, nome: p.nome, cor: p.cor, presentes: 0, faltas: 0, semRegistro: 0, turnos: new Set() };
+/* ---------- aulas experimentais por professor ---------- */
+// Cada aluno conta para o professor da aula experimental a que ele compareceu (ou, se faltou, da primeira marcada).
+// "Feita" = o aluno compareceu; "convertida" = compareceu e depois virou matrícula (mesma regra do funil).
+export function experimentaisPorProfessor(dados, j, hoje = hojeIso()) {
+  const mats = mapa(dados.matriculas);
+  const alunos = mapa(dados.alunos);
+  const cursos = mapa(dados.cursos);
+  const profs = mapa(dados.professores);
+  const porAluno = {};
+  (dados.aulas || []).forEach((a) => {
+    if (a.tipo !== "Experimental" || a.status === "Cancelada" || !a.data) return;
+    if (j.de && a.data < j.de) return;
+    const m = mats[a.matriculaId];
+    if (!m) return;
+    (porAluno[m.alunoId] = porAluno[m.alunoId] || []).push({ ...a, cursoId: m.cursoId, obsMat: m.obs });
   });
-  montarSessoes(dados, de, hoje).forEach((s) => {
-    (s.professores || []).forEach((nome) => {
-      const x = por[nome];
-      if (!x) return;
-      if (ehPresenca(s.status)) {
-        x.presentes += 1;
-        x.turnos.add(`${s.data}|${s.hora}`);
-      } else if (ehFalta(s.status)) x.faltas += 1;
-      else if (!s.cancelada && s.data < hoje && s.tipo !== "Reposição") x.semRegistro += 1;
-    });
+  const grupos = {};
+  Object.keys(porAluno).forEach((alunoId) => {
+    const aulas = porAluno[alunoId].sort((x, y) => String(x.data).localeCompare(String(y.data)));
+    const presentes = aulas.filter((a) => ehPresenca(a.status));
+    const ref = presentes[0] || aulas[0];
+    const compareceu = presentes.length > 0;
+    const matriculou = compareceu
+      ? (dados.matriculas || []).find((m) => m.alunoId === alunoId && MATRICULA_EFETIVA.includes(m.status) && (!m.dataInicio || m.dataInicio >= ref.data))
+      : null;
+    let resultado = "semregistro";
+    let rotulo = "Aula passou sem registro";
+    let detalhe = "";
+    if (matriculou) {
+      resultado = "convertido";
+      rotulo = "Matriculou";
+      detalhe = `em ${(cursos[matriculou.cursoId] || {}).nome || "curso"}${matriculou.dataInicio ? ` (início ${dia(matriculou.dataInicio).split("-").reverse().join("/")})` : ""}`;
+    } else if (compareceu) {
+      resultado = "decidindo";
+      rotulo = "Compareceu, ainda não matriculou";
+    } else if (aulas.some((a) => ehFalta(a.status))) {
+      resultado = "faltou";
+      rotulo = "Não compareceu";
+    } else if (ref.data >= hoje) {
+      resultado = "agendada";
+      rotulo = "Aula ainda vai acontecer";
+    }
+    const profId = ref.professorId || "";
+    const g = grupos[profId] || (grupos[profId] = { professorId: profId, nome: profId ? (profs[profId] || {}).nome || "Professor removido" : "Sem professor definido", cor: profId ? (profs[profId] || {}).cor : "", marcadas: 0, feitas: 0, convertidas: 0, alunos: [] });
+    g.marcadas += 1;
+    if (compareceu) g.feitas += 1;
+    if (matriculou) g.convertidas += 1;
+    const obs = String(ref.obsMat || ref.obs || "").trim();
+    g.alunos.push({ alunoId, nome: (alunos[alunoId] || {}).nome || "Aluno removido", curso: (cursos[ref.cursoId] || {}).nome || "—", data: ref.data, resultado, rotulo, detalhe, obs });
   });
-  return Object.values(por)
-    .map((x) => {
-      const marcadas = x.presentes + x.faltas;
-      return { professorId: x.professorId, nome: x.nome, cor: x.cor, turnos: x.turnos.size, atendimentos: x.presentes, faltas: x.faltas, semRegistro: x.semRegistro, pctFaltas: marcadas ? Math.round((x.faltas / marcadas) * 100) : 0 };
-    })
-    .filter((x) => x.atendimentos + x.faltas + x.semRegistro > 0)
-    .sort((a, b) => b.atendimentos - a.atendimentos || a.nome.localeCompare(b.nome, "pt-BR"));
-}
-
-/* ---------- 8. tempo médio por módulo ---------- */
-export function tempoPorModulo(dados, hoje = hojeIso()) {
-  const cursos = cursosComCor(dados.cursos);
-  const mods = {};
-  (dados.modulos || []).forEach((m) => {
-    (mods[m.cursoId] = mods[m.cursoId] || []).push(m);
-  });
-  const progPorMat = {};
-  (dados.progresso || []).forEach((p) => {
-    (progPorMat[p.matriculaId] = progPorMat[p.matriculaId] || []).push(p);
-  });
-  const dias = (a, b) => Math.round((new Date(`${dia(b)}T12:00:00`) - new Date(`${dia(a)}T12:00:00`)) / 86400000);
-  const resultado = [];
-  cursos.forEach((c) => {
-    const lista = (mods[c.id] || []).slice().sort((a, b) => Number(a.ordem) - Number(b.ordem));
-    if (!lista.length) return;
-    const porModulo = lista.map((mod) => ({ moduloId: mod.id, ordem: Number(mod.ordem), nome: mod.nome, soma: 0, n: 0, andamento: 0, atrasados: 0, andamentoDias: [] }));
-    (dados.matriculas || []).forEach((m) => {
-      if (m.cursoId !== c.id) return;
-      const feitos = {};
-      (progPorMat[m.id] || []).forEach((p) => {
-        feitos[p.moduloId] = dia(p.concluidoEm);
-      });
-      let anterior = m.dataInicio ? dia(m.dataInicio) : "";
-      lista.forEach((mod, i) => {
-        const fim = feitos[mod.id];
-        if (fim && anterior) {
-          const d = dias(anterior, fim);
-          if (d >= 0 && d < 400) {
-            porModulo[i].soma += d;
-            porModulo[i].n += 1;
-          }
-        }
-        if (fim) anterior = fim;
-      });
-      if (m.status === "Ativa") {
-        const atual = lista.findIndex((mod) => !feitos[mod.id] && Number(mod.ordem) >= Number(m.moduloAtual || 1));
-        if (atual >= 0 && anterior) {
-          porModulo[atual].andamento += 1;
-          porModulo[atual].andamentoDias.push(Math.max(0, dias(anterior, hoje)));
-        }
-      }
-    });
-    const comMedia = porModulo.filter((x) => x.n > 0);
-    const mediaCurso = comMedia.length ? comMedia.reduce((s, x) => s + x.soma / x.n, 0) / comMedia.length : 0;
-    const itens = porModulo.map((x) => {
-      const media = x.n ? arred1(x.soma / x.n) : null;
-      const atrasados = media === null ? 0 : x.andamentoDias.filter((d) => d > media * 1.5).length;
-      return { moduloId: x.moduloId, ordem: x.ordem, nome: x.nome, mediaDias: media, concluidos: x.n, andamento: x.andamento, atrasados, lento: media !== null && x.n >= 2 && mediaCurso > 0 && media > mediaCurso * 1.3 };
-    });
-    resultado.push({ cursoId: c.id, curso: c.nome, cor: c.cor, mediaCurso: arred1(mediaCurso), itens });
-  });
-  return resultado.filter((c) => c.itens.some((x) => x.concluidos > 0 || x.andamento > 0));
+  const lista = Object.values(grupos)
+    .map((g) => ({ ...g, taxa: g.feitas ? Math.round((g.convertidas / g.feitas) * 100) : null, alunos: g.alunos.sort((x, y) => String(y.data).localeCompare(String(x.data))) }))
+    .sort((x, y) => y.feitas - x.feitas || y.marcadas - x.marcadas || x.nome.localeCompare(y.nome, "pt-BR"));
+  const total = lista.reduce((t, g) => ({ marcadas: t.marcadas + g.marcadas, feitas: t.feitas + g.feitas, convertidas: t.convertidas + g.convertidas }), { marcadas: 0, feitas: 0, convertidas: 0 });
+  return { lista, total: { ...total, taxa: total.feitas ? Math.round((total.convertidas / total.feitas) * 100) : null } };
 }
 
 /* ---------- 9. conclusões e certificados ---------- */

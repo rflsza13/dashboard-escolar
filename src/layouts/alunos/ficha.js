@@ -17,10 +17,11 @@ import { useEscola } from "context/escola";
 import SaldoAnterior from "layouts/alunos/components/SaldoAnterior";
 import MovimentacaoDialog from "layouts/alunos/components/MovimentacaoDialog";
 import AvaliacaoFinalDialog from "layouts/alunos/components/AvaliacaoFinalDialog";
+import AvaliacaoAnualDialog from "layouts/alunos/components/AvaliacaoAnualDialog";
 import HistoricoMovimentacoes from "layouts/alunos/components/HistoricoMovimentacoes";
 import NotaModuloDialog from "layouts/alunos/components/NotaModuloDialog";
 import ConverterExperimentalDialog from "layouts/alunos/components/ConverterExperimentalDialog";
-import { DIAS_LONGOS, DURACAO_AULA, DURACAO_EXPERIMENTAL, alertasDeRisco, descricaoModulo, faseDoModulo, formatarData, formatarNota, frequenciaAcumulada, indexarAulas, resumoAluno, rotuloSituacao, serieMensal, faltasSemReposicao, hojeIso, classificarAluno } from "utils/escola";
+import { DIAS_LONGOS, DURACAO_AULA, DURACAO_EXPERIMENTAL, alertasDeRisco, descricaoModulo, faseDoModulo, formatarData, formatarNota, frequenciaAcumulada, indexarAulas, resumoAluno, rotuloSituacao, serieMensal, faltasSemReposicao, hojeIso, classificarAluno, janelaAvaliacaoAnual, avaliacaoAnualDoAluno } from "utils/escola";
 
 import BarraStatus from "layouts/shared/BarraStatus";
 import StatusChip from "layouts/shared/StatusChip";
@@ -46,8 +47,16 @@ function FichaAluno() {
   const [avalDlg, setAvalDlg] = useState({ open: false, item: null });
   const [notaDlg, setNotaDlg] = useState({ open: false, item: null });
   const [convDlg, setConvDlg] = useState({ open: false, matricula: null, curso: "" });
+  const [anualDlg, setAnualDlg] = useState(false);
 
   const aluno = dados.alunos.find((a) => a.id === id);
+  // avaliação de desempenho anual: só aparece de 24/11 a 07/12
+  const janelaAnual = janelaAvaliacaoAnual();
+  const avalAnual = aluno ? avaliacaoAnualDoAluno(dados, id, janelaAnual.ano) : null;
+  const ancoraAnual = (() => {
+    const ms = dados.matriculas.filter((m) => m.alunoId === id && m.status !== "Experimental");
+    return ms.find((m) => m.status === "Ativa") || ms[ms.length - 1] || null;
+  })();
   const idx = useMemo(() => indexarAulas(dados), [dados]);
   const r = useMemo(() => (aluno ? resumoAluno(dados, id, idx) : null), [dados, id, idx, aluno]);
   const serie = useMemo(() => serieMensal(r ? r.aulas : []), [r]);
@@ -164,7 +173,7 @@ function FichaAluno() {
             </VuiTypography>
           </VuiBox>
           <VuiBox display="flex" gap="8px" flexWrap="wrap">
-            <VuiButton size="small" color="info" variant="outlined" onClick={() => history.push(`/alunos/${id}/boletim`)}>
+            <VuiButton size="small" color="info" variant="outlined" onClick={() => window.open(history.createHref({ pathname: `/alunos/${id}/boletim` }), "_blank", "noopener,noreferrer")}>
               Boletim
             </VuiButton>
             {pode.admin && podeSair && (
@@ -194,6 +203,31 @@ function FichaAluno() {
             <VuiTypography variant="button" color="text" fontWeight="regular">
               {risco.motivos.join(" · ")}
             </VuiTypography>
+          </Card>
+        )}
+
+        {recursos.avaliacoes && janelaAnual.aberta && ancoraAnual && pode.professor && (
+          <Card sx={{ mb: 3, borderLeft: "4px solid #FFB547" }}>
+            <VuiBox display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="12px">
+              <VuiBox sx={{ flex: "1 1 260px" }}>
+                <VuiTypography variant="lg" color="white" fontWeight="bold" sx={{ display: "block" }}>
+                  Avaliação de desempenho anual {janelaAnual.ano}
+                </VuiTypography>
+                <VuiTypography variant="caption" color="text" sx={{ display: "block" }}>
+                  Período de avaliação aberto até {formatarData(janelaAnual.fim)}. A avaliação entra no boletim do aluno.
+                </VuiTypography>
+                {avalAnual && (
+                  <VuiTypography variant="button" color="white" fontWeight="medium" sx={{ display: "block", mt: 1 }}>
+                    {avalAnual.conceito}
+                    {avalAnual.nota !== "" && avalAnual.nota !== null && avalAnual.nota !== undefined ? ` · nota ${String(avalAnual.nota).replace(".", ",")}` : ""}
+                    <span style={{ color: "#a0aec0", fontWeight: 400 }}> · avaliado em {formatarData(avalAnual.data)}</span>
+                  </VuiTypography>
+                )}
+              </VuiBox>
+              <VuiButton size="small" color="warning" variant={avalAnual ? "outlined" : "contained"} onClick={() => setAnualDlg(true)}>
+                {avalAnual ? "Editar avaliação anual" : "Avaliar desempenho anual"}
+              </VuiButton>
+            </VuiBox>
           </Card>
         )}
 
@@ -488,6 +522,7 @@ function FichaAluno() {
       <NotaModuloDialog open={notaDlg.open} item={notaDlg.item} onClose={() => setNotaDlg((x) => ({ ...x, open: false }))} />
       <ConverterExperimentalDialog open={convDlg.open} matricula={convDlg.matricula} nomeAluno={aluno.nome} nomeCurso={convDlg.curso} onClose={() => setConvDlg((x) => ({ ...x, open: false }))} />
       <MovimentacaoDialog open={movDlg.open} tipo={movDlg.tipo} itens={movDlg.itens} onClose={() => setMovDlg((x) => ({ ...x, open: false }))} />
+      <AvaliacaoAnualDialog open={anualDlg} aluno={aluno} ancora={ancoraAnual} existente={avalAnual} ano={janelaAnual.ano} onClose={() => setAnualDlg(false)} />
       <AvaliacaoFinalDialog open={avalDlg.open} item={avalDlg.item} existente={avalDlg.item ? avaliacaoDe(avalDlg.item.matricula.id) : undefined} onClose={() => setAvalDlg((x) => ({ ...x, open: false }))} />
     </DashboardLayout>
   );

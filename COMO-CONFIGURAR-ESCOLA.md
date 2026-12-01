@@ -175,3 +175,18 @@ aparecer sem esses dados, porque eles nunca foram gravados: preencha pela ficha 
   tempo médio por módulo, funil das experimentais e conclusões/certificados. Os números principais mostram seta de comparação com o período anterior
   (não aparece em "Histórico completo"). A performance por curso agora é um accordion por tipo (Programação, Robótica, Inglês), fechado por padrão.
 - Nada muda na planilha nem no `Code.gs`: as análises usam os dados que o sistema já carrega.
+- **Relatório em PDF:** o botão "Gerar relatório em PDF" (tela de relatórios) abre um documento próprio para papel: A4, fundo branco, gráficos em
+  SVG, numeração de páginas e todos os blocos do período escolhido. Na janela de impressão, escolha "Salvar como PDF". Para esconder o botão,
+  troque `PDF_HABILITADO` para `false` em `src/layouts/relatorios/index.js`. O layout fica em `src/layouts/relatorios/impressao/`.
+
+## Build 1.1.4: estoque de prêmios, avaliação anual, boletim do ano e relatórios
+Para a planilha em uso: cole o novo `Code.gs` (mantendo o seu CLIENT_ID) e publique uma nova versão da implantação. As colunas novas são criadas
+sozinhas na primeira leitura: **Estoque** na aba Premios e **Pontos fortes** / **A desenvolver** na aba Avaliacoes.
+- **Estoque dos prêmios:** na tela de pontos, o catálogo mostra o estoque de cada prêmio. "+ Estoque" soma a quantidade que chegou e cada resgate
+  desconta 1 unidade. Prêmio com estoque zerado não aparece para resgate. Estoque em branco = prêmio sem controle de estoque.
+- **Avaliação de desempenho anual:** na ficha do aluno, só de **24/11 a 07/12**, aparece "Avaliar desempenho anual" (conceito, nota, pontos fortes, a
+  desenvolver e parecer). Nesse período a tela inicial também mostra quantos alunos ativos já foram avaliados. Fica na aba Avaliacoes (tipo Anual).
+- **Boletim:** abre como "Boletim do ano" (aulas, módulos e avaliação anual do ano escolhido). O botão "Relatório completo" emite todo o histórico.
+- **Relatórios:** novo card "Experimentais por professor" (clique no professor para ver os alunos). Saíram os cards de tempo por módulo, carga por
+  professor e as duas listas de experimentais. A tela foi dividida em seções (Alunos, Frequência e grade, Aulas experimentais, Conclusões, Atenção,
+  Movimentações e Performance por curso) e o PDF segue a mesma ordem.

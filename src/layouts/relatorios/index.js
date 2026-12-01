@@ -27,7 +27,6 @@ import { useEscola } from "context/escola";
 import { calcularMetricasGerais, formatarData } from "utils/escola";
 import {
   conclusoesCertificados,
-  cargaPorProfessor,
   evolucaoPorPeriodo,
   faltasPorDiaHorario,
   funilExperimentais,
@@ -37,24 +36,25 @@ import {
   reposicoes,
   resumoPeriodo,
   saidasPorMotivo,
-  tempoPorModulo,
+  experimentaisPorProfessor,
 } from "utils/relatorios";
-import { BarraDistribuicao, CardKpi, Seta, Variacao } from "layouts/relatorios/componentes";
+import { BarraDistribuicao, CardKpi, SecaoTitulo, Seta, Variacao } from "layouts/relatorios/componentes";
+import { imprimirRelatorio } from "layouts/relatorios/impressao";
 import {
-  CargaProfessor,
   ConclusoesCertificados,
   EvolucaoMensal,
+  ExperimentaisPorProfessor,
   FaltasDiaHorario,
   FunilExperimentais,
   OcupacaoGrade,
   PerformanceAgrupada,
   Reposicoes,
   SaidasPorMotivo,
-  TempoPorModulo,
 } from "layouts/relatorios/secoes";
 
-// Baixar em PDF desligado: a impressão do navegador não está saindo bem. Troque para true para religar o botão.
-const PDF_HABILITADO = false;
+// Relatório em PDF: documento próprio para papel (layout em A4, fundo branco, gráficos em SVG), montado em layouts/relatorios/impressao.
+// Troque para false para esconder o botão.
+const PDF_HABILITADO = true;
 
 const OPCOES_PERIODO = [
   { rotulo: "Últimos 30 dias", valor: 30 },
@@ -80,14 +80,34 @@ export default function Relatorios() {
   const faltasDH = useMemo(() => faltasPorDiaHorario(dados, j), [dados, j]);
   const repos = useMemo(() => reposicoes(dados, j), [dados, j]);
   const ocupacao = useMemo(() => ocupacaoGrade(dados), [dados]);
-  const carga = useMemo(() => (recursos.professores ? cargaPorProfessor(dados, j) : []), [dados, j, recursos.professores]);
-  const tempoModulos = useMemo(() => tempoPorModulo(dados), [dados]);
+  const expProf = useMemo(() => experimentaisPorProfessor(dados, j), [dados, j]);
   const concl = useMemo(() => conclusoesCertificados(dados, j), [dados, j]);
   const grupos = useMemo(() => performanceAgrupada(dados, j), [dados, j]);
   const abrirAluno = (id) => history.push(`/alunos/${id}`);
 
+  const { config } = dados;
   const imprimirPdf = () => {
-    window.print();
+    const hoje = new Date();
+    const periodoRotulo = (OPCOES_PERIODO.find((op) => op.valor === periodo) || {}).rotulo || "Período";
+    imprimirRelatorio({
+      escola: (config && config.nomeEscola) || "Escola",
+      periodoRotulo,
+      intervalo: j.de ? `${formatarData(j.de)} a ${formatarData(j.ate)}` : "",
+      geradoEm: `${hoje.toLocaleDateString("pt-BR")} às ${hoje.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
+      m,
+      atual,
+      anterior,
+      evolucao,
+      motivos,
+      funil,
+      concl,
+      faltasDH,
+      repos,
+      ocupacao,
+      expProf,
+      mostrarProfessores: Boolean(recursos.professores),
+      grupos,
+    });
   };
 
   return (
@@ -161,7 +181,7 @@ export default function Relatorios() {
             {PDF_HABILITADO && (
               <VuiButton size="small" color="info" variant="outlined" onClick={imprimirPdf} sx={{ borderRadius: "8px", textTransform: "none", fontWeight: "bold" }}>
                 <IoDownloadOutline size="16px" style={{ marginRight: 6 }} />
-                Baixar relatório em PDF
+                Gerar relatório em PDF
               </VuiButton>
             )}
           </VuiBox>
@@ -228,8 +248,9 @@ export default function Relatorios() {
           </Grid>
         </Grid>
 
-        {/* 2. EVOLUÇÃO DE ALUNOS (segue o período escolhido) E SAÍDAS POR MOTIVO */}
-        <Grid container spacing={2.5} mb={3}>
+        {/* ALUNOS: quem entra, quem sai e quem são */}
+        <SecaoTitulo titulo="Alunos" descricao="Evolução, motivos de saída e perfil dos alunos ativos" />
+        <Grid container spacing={3} mb={3}>
           <Grid item xs={12} lg={8}>
             <EvolucaoMensal serie={evolucao.pontos} descricao={evolucao.descricao} />
           </Grid>
@@ -237,7 +258,6 @@ export default function Relatorios() {
             <SaidasPorMotivo dados={motivos} />
           </Grid>
         </Grid>
-
         {/* 2. DEMOGRAFIA, GÊNERO E TEMPO DE CASA */}
         <Grid container spacing={2.5} mb={3}>
           {/* Faixa Etária */}
@@ -398,45 +418,43 @@ export default function Relatorios() {
           </Grid>
         </Grid>
 
-        {/* 5. FALTAS POR DIA/HORÁRIO E REPOSIÇÕES */}
-        <Grid container spacing={2.5} mb={3}>
+        {/* FREQUÊNCIA E GRADE */}
+        <SecaoTitulo titulo="Frequência e grade de horários" descricao="Onde estão as faltas, o que acontece depois delas e como a grade está ocupada" />
+        <Grid container spacing={3} mb={3}>
           <Grid item xs={12} lg={6}>
             <FaltasDiaHorario dados={faltasDH} />
           </Grid>
           <Grid item xs={12} lg={6}>
+            <OcupacaoGrade dados={ocupacao} />
+          </Grid>
+          <Grid item xs={12}>
             <Reposicoes dados={repos} onAbrirAluno={abrirAluno} />
           </Grid>
         </Grid>
 
-        {/* 6. OCUPAÇÃO DA GRADE E TEMPO POR MÓDULO */}
-        <Grid container spacing={2.5} mb={3}>
-          <Grid item xs={12} lg={6}>
-            <OcupacaoGrade dados={ocupacao} />
-          </Grid>
-          <Grid item xs={12} lg={6}>
-            <TempoPorModulo cursos={tempoModulos} />
-          </Grid>
-        </Grid>
-
-        {/* 7. CARGA POR PROFESSOR (só com o recurso de professores ligado) */}
-        {recursos.professores && (
-          <Grid container spacing={2.5} mb={3}>
-            <Grid item xs={12}>
-              <CargaProfessor lista={carga} />
-            </Grid>
-          </Grid>
-        )}
-
-        {/* 8. FUNIL DAS EXPERIMENTAIS E CONCLUSÕES/CERTIFICADOS */}
-        <Grid container spacing={2.5} mb={3}>
-          <Grid item xs={12} lg={6}>
+        {/* AULAS EXPERIMENTAIS */}
+        <SecaoTitulo titulo="Aulas experimentais" descricao="Funil de conversão e resultado de cada professor" />
+        <Grid container spacing={3} mb={3}>
+          <Grid item xs={12} lg={recursos.professores ? 6 : 12}>
             <FunilExperimentais funil={funil} onAbrirAluno={abrirAluno} />
           </Grid>
-          <Grid item xs={12} lg={6}>
+          {recursos.professores && (
+            <Grid item xs={12} lg={6}>
+              <ExperimentaisPorProfessor dados={expProf} onAbrirAluno={abrirAluno} />
+            </Grid>
+          )}
+        </Grid>
+
+        {/* CONCLUSÕES E CERTIFICADOS */}
+        <SecaoTitulo titulo="Conclusões e certificados" descricao="Cursos concluídos e certificados que ainda precisam ser emitidos" />
+        <Grid container spacing={3} mb={3}>
+          <Grid item xs={12}>
             <ConclusoesCertificados dados={concl} serie={evolucao.pontos} descricao={evolucao.descricao} onAbrirAluno={abrirAluno} />
           </Grid>
         </Grid>
 
+        {/* ATENÇÃO */}
+        <SecaoTitulo titulo="Atenção" descricao="Alunos ativos com sinais de que podem deixar a escola" />
         {/* 4. ALUNOS EM RISCO DE EVASÃO (AÇÃO PREVENTIVA) */}
         <Card sx={{ mb: 3 }}>
           <VuiBox display="flex" justifyContent="space-between" alignItems="center" mb={2}>
@@ -526,16 +544,8 @@ export default function Relatorios() {
           )}
         </Card>
 
-        {/* 5. MOVIMENTAÇÕES & DETALHAMENTO EM 4 CARDS (2 POR LINHA) */}
-        <VuiBox mt={3} mb={1.5}>
-          <VuiTypography variant="lg" color="white" fontWeight="bold" sx={{ display: "block" }}>
-            Movimentações & Detalhamento de Alunos
-          </VuiTypography>
-          <VuiTypography variant="caption" color="text" sx={{ display: "block" }}>
-            Acompanhamento de saídas, conclusões de curso e funil de conversão das aulas experimentais
-          </VuiTypography>
-        </VuiBox>
-
+        {/* MOVIMENTAÇÕES */}
+        <SecaoTitulo titulo="Movimentações" descricao="Alunos que saíram e que concluíram o curso, com contato para acompanhamento" />
         <Grid container spacing={3} mb={3}>
           {/* Card 1: Alunos que Saíram do Curso */}
           <Grid item xs={12} lg={6}>
@@ -697,187 +707,10 @@ export default function Relatorios() {
             </Card>
           </Grid>
 
-          {/* Card 3: Matriculados pós-Aula Experimental */}
-          <Grid item xs={12} lg={6}>
-            <Card sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
-              <VuiBox display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-                <VuiBox display="flex" alignItems="center" gap="10px">
-                  <VuiBox sx={{ width: 34, height: 34, borderRadius: "8px", background: "rgba(44,217,255,0.15)", display: "flex", alignItems: "center", justifyContent: "center", color: "#2CD9FF" }}>
-                    <IoPersonAddOutline size="18px" />
-                  </VuiBox>
-                  <VuiBox>
-                    <VuiTypography variant="button" color="white" fontWeight="bold">
-                      Matriculados pós-Experimental
-                    </VuiTypography>
-                    <VuiTypography variant="caption" color="text" sx={{ display: "block" }}>
-                      Conversões de visitantes para alunos matriculados
-                    </VuiTypography>
-                  </VuiBox>
-                </VuiBox>
-                <VuiTypography variant="caption" sx={{ background: "rgba(44,217,255,0.15)", color: "#2CD9FF", px: 1.5, py: 0.4, borderRadius: "20px", fontWeight: "bold" }}>
-                  {m.listaExpMatriculados.length} convertido(s)
-                </VuiTypography>
-              </VuiBox>
-
-              <VuiBox sx={{ overflowX: "auto", maxHeight: "340px", overflowY: "auto", flexGrow: 1 }}>
-                {m.listaExpMatriculados.length === 0 ? (
-                  <VuiBox sx={{ textAlign: "center", py: 4 }}>
-                    <VuiTypography variant="caption" color="text">
-                      Nenhuma matrícula convertida no período selecionado.
-                    </VuiTypography>
-                  </VuiBox>
-                ) : (
-                  <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 420 }}>
-                    <thead>
-                      <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.08)", position: "sticky", top: 0, background: "rgba(18,18,24,0.95)", zIndex: 1 }}>
-                        <th style={{ textAlign: "left", padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase" }}>Aluno</th>
-                        <th style={{ textAlign: "left", padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase" }}>Curso Matriculado</th>
-                        <th style={{ textAlign: "center", padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase" }}>Data Exp.</th>
-                        <th style={{ textAlign: "right", padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase" }} className="nao-imprimir">Ação</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {m.listaExpMatriculados.map((al) => (
-                        <tr key={al.alunoId} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                          <td style={{ padding: "10px" }}>
-                            <VuiTypography variant="button" color="white" fontWeight="bold" sx={{ fontSize: "13px" }}>
-                              {al.nome}
-                            </VuiTypography>
-                            <VuiTypography variant="caption" color="text" sx={{ display: "block", fontSize: "11px" }}>
-                              {al.contato || "—"}
-                            </VuiTypography>
-                          </td>
-                          <td style={{ padding: "10px" }}>
-                            <VuiTypography variant="caption" color="white" fontWeight="medium">
-                              {al.cursoMatriculado}
-                            </VuiTypography>
-                          </td>
-                          <td style={{ textAlign: "center", padding: "10px" }}>
-                            <VuiTypography variant="caption" color="text">
-                              {formatarData(al.dataExp)}
-                            </VuiTypography>
-                          </td>
-                          <td style={{ textAlign: "right", padding: "10px" }} className="nao-imprimir">
-                            <VuiButton
-                              size="small"
-                              color="info"
-                              variant="text"
-                              onClick={() => history.push(`/alunos/${al.alunoId}`)}
-                              sx={{ textTransform: "none", fontSize: "11px", p: "4px 8px" }}
-                            >
-                              Ver ficha
-                            </VuiButton>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </VuiBox>
-            </Card>
-          </Grid>
-
-          {/* Card 4: Fizeram Experimental e Não Matricularam */}
-          <Grid item xs={12} lg={6}>
-            <Card sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
-              <VuiBox display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-                <VuiBox display="flex" alignItems="center" gap="10px">
-                  <VuiBox sx={{ width: 34, height: 34, borderRadius: "8px", background: "rgba(255,181,71,0.15)", display: "flex", alignItems: "center", justifyContent: "center", color: "#FFB547" }}>
-                    <IoCallOutline size="18px" />
-                  </VuiBox>
-                  <VuiBox>
-                    <VuiTypography variant="button" color="white" fontWeight="bold">
-                      Fizeram Exp. e Não Matricularam
-                    </VuiTypography>
-                    <VuiTypography variant="caption" color="text" sx={{ display: "block" }}>
-                      Visitantes que realizaram a aula mas ainda não fecharam (leads quentes)
-                    </VuiTypography>
-                  </VuiBox>
-                </VuiBox>
-                <VuiTypography variant="caption" sx={{ background: "rgba(255,181,71,0.15)", color: "#FFB547", px: 1.5, py: 0.4, borderRadius: "20px", fontWeight: "bold" }}>
-                  {m.listaExpNaoMatriculados.length} oportunidade(s)
-                </VuiTypography>
-              </VuiBox>
-
-              <VuiBox sx={{ overflowX: "auto", maxHeight: "340px", overflowY: "auto", flexGrow: 1 }}>
-                {m.listaExpNaoMatriculados.length === 0 ? (
-                  <VuiBox sx={{ textAlign: "center", py: 4 }}>
-                    <VuiTypography variant="caption" color="text">
-                      Todos os visitantes que concluíram experimental efetivaram matrícula!
-                    </VuiTypography>
-                  </VuiBox>
-                ) : (
-                  <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 420 }}>
-                    <thead>
-                      <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.08)", position: "sticky", top: 0, background: "rgba(18,18,24,0.95)", zIndex: 1 }}>
-                        <th style={{ textAlign: "left", padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase" }}>Visitante</th>
-                        <th style={{ textAlign: "left", padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase" }}>Curso Visitado</th>
-                        <th style={{ textAlign: "center", padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase" }}>Data Exp.</th>
-                        <th style={{ textAlign: "right", padding: "8px 10px", color: "rgba(255,255,255,0.5)", fontSize: "11px", textTransform: "uppercase" }} className="nao-imprimir">Contato</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {m.listaExpNaoMatriculados.map((al) => {
-                        const telLimpo = String(al.contato || "").replace(/\D/g, "");
-                        return (
-                          <tr key={al.alunoId} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                            <td style={{ padding: "10px" }}>
-                              <VuiTypography variant="button" color="white" fontWeight="bold" sx={{ fontSize: "13px" }}>
-                                {al.nome}
-                              </VuiTypography>
-                              <VuiTypography variant="caption" color="text" sx={{ display: "block", fontSize: "11px" }}>
-                                {al.contato || "Sem telefone"}
-                              </VuiTypography>
-                            </td>
-                            <td style={{ padding: "10px" }}>
-                              <VuiTypography variant="caption" color="text">
-                                {al.cursoExp}
-                              </VuiTypography>
-                            </td>
-                            <td style={{ textAlign: "center", padding: "10px" }}>
-                              <VuiTypography variant="caption" color="text">
-                                {formatarData(al.dataExp)}
-                              </VuiTypography>
-                            </td>
-                            <td style={{ textAlign: "right", padding: "10px" }} className="nao-imprimir">
-                              <VuiBox display="flex" justifyContent="flex-end" alignItems="center" gap="4px">
-                                {telLimpo && (
-                                  <VuiButton
-                                    size="small"
-                                    color="success"
-                                    variant="outlined"
-                                    component="a"
-                                    href={`https://wa.me/55${telLimpo}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    sx={{ textTransform: "none", fontSize: "11px", p: "4px 8px" }}
-                                  >
-                                    WhatsApp
-                                  </VuiButton>
-                                )}
-                                <VuiButton
-                                  size="small"
-                                  color="info"
-                                  variant="text"
-                                  onClick={() => history.push(`/alunos/${al.alunoId}`)}
-                                  sx={{ textTransform: "none", fontSize: "11px", p: "4px 8px" }}
-                                >
-                                  Ficha
-                                </VuiButton>
-                              </VuiBox>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                )}
-              </VuiBox>
-            </Card>
-          </Grid>
         </Grid>
 
-        {/* ÚLTIMO CARD: PERFORMANCE POR CURSO (accordion por tipo de curso, fechado por padrão) */}
+        {/* PERFORMANCE POR CURSO (último, accordion por tipo de curso) */}
+        <SecaoTitulo titulo="Performance por curso" descricao="Assiduidade, notas e módulos concluídos, agrupados por tipo de curso" />
         <PerformanceAgrupada grupos={grupos} />
       </VuiBox>
     </DashboardLayout>

@@ -67,6 +67,9 @@ function GradeSemanal({ dias, sessoes, onSelecionar, feriados, onNovaCelula, onM
     if (!porCelula[k]) porCelula[k] = [];
     porCelula[k].push(s);
   });
+  Object.keys(porCelula).forEach((k) => {
+    porCelula[k].sort((a, b) => (a.curso || "").localeCompare(b.curso || "", "pt-BR") || (a.aluno || "").localeCompare(b.aluno || "", "pt-BR"));
+  });
 
   const borda = "1px solid rgba(255, 255, 255, 0.07)";
   const indiceHoje = dias.indexOf(hoje); // -1 se a semana exibida não inclui hoje

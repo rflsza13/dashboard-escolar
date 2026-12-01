@@ -53,6 +53,9 @@ function AulaDialog({ sessao, onClose }) {
   if (!sessao) return null;
 
   const matricula = dados.matriculas.find((m) => m.id === sessao.matriculaId);
+  const aulaLive = sessao.aulaId ? dados.aulas.find((a) => a.id === sessao.aulaId) : null;
+  const cursoLive = matricula ? dados.cursos.find((c) => c.id === matricula.cursoId) : null;
+  const professorAtualId = (aulaLive && aulaLive.professorId !== undefined ? aulaLive.professorId : sessao.professorId) || "";
   const modulos = dados.modulos.filter((m) => matricula && m.cursoId === matricula.cursoId).sort((a, b) => a.ordem - b.ordem);
   const moduloAtual = matricula ? modulos.find((m) => Number(m.ordem) === Number(matricula.moduloAtual)) : null;
   const pontosBase = moduloAtual
@@ -201,21 +204,44 @@ function AulaDialog({ sessao, onClose }) {
           </VuiTypography>
         </VuiBox>
         <VuiTypography variant="button" color="text" fontWeight="regular" sx={{ display: "block" }}>
-          {sessao.curso} · {DIAS_LONGOS[siglaDia(sessao.data)]}, {formatarData(sessao.data)} · {sessao.hora}
+          {(cursoLive && cursoLive.nome) || sessao.curso} · {DIAS_LONGOS[siglaDia(sessao.data)]}, {formatarData(sessao.data)} · {sessao.hora}
           {fimDaAula(sessao.hora, sessao.duracao) ? `–${fimDaAula(sessao.hora, sessao.duracao)}` : ""}
         </VuiTypography>
+        {sessao.tipo === "Experimental" && matricula && pode.admin && (
+          <VuiBox mt={1.5} mb={0.5}>
+            <FieldLabel>Curso da experimental</FieldLabel>
+            <NativeSelect
+              value={matricula.cursoId || ""}
+              onChange={async (e) => {
+                const novoCursoId = e.target.value;
+                if (!novoCursoId || novoCursoId === matricula.cursoId) return;
+                const ok = await salvar("Matriculas", { ...matricula, cursoId: novoCursoId });
+                if (ok) toast("Curso da aula experimental atualizado ✓", "success");
+              }}
+            >
+              {dados.cursos.filter((c) => c.ativo !== "Não" || c.id === matricula.cursoId).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </NativeSelect>
+          </VuiBox>
+        )}
         {recursos.professores && sessao.tipo === "Experimental" && sessao.aulaId && pode.professor ? (
           <VuiBox mt={1} mb={0.5}>
             <FieldLabel>Professor responsável</FieldLabel>
             <NativeSelect
-              value={sessao.professorId || ""}
+              value={professorAtualId}
               onChange={async (e) => {
                 const aula = dados.aulas.find((a) => a.id === sessao.aulaId);
-                if (aula) await salvar("Aulas", { ...aula, professorId: e.target.value });
+                if (aula) {
+                  const ok = await salvar("Aulas", { ...aula, professorId: e.target.value });
+                  if (ok) toast("Professor responsável atualizado ✓", "success");
+                }
               }}
             >
               <option value="">Não definido</option>
-              {dados.professores.filter((p) => p.ativo !== "Não" || p.id === sessao.professorId).map((p) => (
+              {dados.professores.filter((p) => p.ativo !== "Não" || p.id === professorAtualId).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nome}
                 </option>

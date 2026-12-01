@@ -15,7 +15,7 @@ import DashboardLayout from "examples/LayoutContainers/DashboardLayout";
 import { IoAdd, IoTrash, IoGift } from "react-icons/io5";
 
 import { useEscola } from "context/escola";
-import { formatarData, hojeIso } from "utils/escola";
+import { ESTOQUE_BAIXO, estoqueDoPremio, formatarData, hojeIso, premioDisponivel } from "utils/escola";
 
 import BarraStatus from "layouts/shared/BarraStatus";
 import Tabela, { texto } from "layouts/shared/Tabela";
@@ -25,7 +25,7 @@ import { NativeSelect } from "layouts/shared/fields";
 const PASSO = 20;
 
 function Pontos() {
-  const { dados, pode, user, salvar, excluir, resgatar } = useEscola();
+  const { dados, pode, user, salvar, excluir, resgatar, adicionarEstoque } = useEscola();
   const history = useHistory();
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState("");
@@ -33,6 +33,7 @@ function Pontos() {
   const [lancar, setLancar] = useState(false);
   const [resgate, setResgate] = useState(false);
   const [premio, setPremio] = useState({ open: false, premio: null });
+  const [estoque, setEstoque] = useState({ open: false, premio: null });
 
   const nomeDe = useMemo(() => dados.alunos.reduce((m, a) => ({ ...m, [a.id]: a.nome }), {}), [dados.alunos]);
 
@@ -69,7 +70,8 @@ function Pontos() {
 
   const alunosAtivos = dados.alunos.filter((a) => a.ativo !== "Não");
   const saldoDe = (id) => (saldos.find((s) => s.aluno.id === id) || { saldo: 0 }).saldo;
-  const premiosAtivos = dados.premios.filter((p) => p.ativo !== "Não");
+  // no resgate só entram prêmios ativos e com estoque (os sem controle de estoque entram sempre)
+  const premiosAtivos = dados.premios.filter(premioDisponivel);
 
   const colSaldo = [{ nome: "#" }, { nome: "Aluno" }, { nome: "Ganhos", align: "right" }, { nome: "Resgates", align: "right" }, { nome: "Saldo", align: "right" }];
   const linhasSaldo = saldosFiltrados.map((s, i) => ({
@@ -98,11 +100,39 @@ function Pontos() {
     ],
   }));
 
-  const colPremio = [{ nome: "Prêmio" }, { nome: "Custo", align: "right" }, { nome: "Situação" }];
+  const colPremio = [{ nome: "Prêmio" }, { nome: "Custo", align: "right" }, { nome: "Estoque", align: "right" }, { nome: "Situação" }, ...(pode.admin ? [{ nome: "" }] : [])];
+  const textoEstoque = (p) => {
+    const e = estoqueDoPremio(p);
+    if (e === null) return texto("Sem controle");
+    if (e === 0) return texto("Esgotado", "error");
+    return texto(`${e} un.${e <= ESTOQUE_BAIXO ? " (baixo)" : ""}`, e <= ESTOQUE_BAIXO ? "warning" : "white");
+  };
   const linhasPremio = dados.premios.map((p) => ({
     chave: p.id,
     onClick: pode.admin ? () => setPremio({ open: true, premio: p }) : undefined,
-    celulas: [texto(p.nome, "white"), texto(`${p.custo} pts`), texto(p.ativo === "Não" ? "Inativo" : "Disponível")],
+    celulas: [
+      texto(p.nome, "white"),
+      texto(`${p.custo} pts`),
+      textoEstoque(p),
+      texto(p.ativo === "Não" ? "Inativo" : estoqueDoPremio(p) === 0 ? "Sem estoque" : "Disponível"),
+      ...(pode.admin
+        ? [
+            <VuiButton
+              key="e"
+              size="small"
+              color="info"
+              variant="outlined"
+              onClick={(ev) => {
+                ev.stopPropagation();
+                setEstoque({ open: true, premio: p });
+              }}
+              sx={{ whiteSpace: "nowrap", textTransform: "none" }}
+            >
+              + Estoque
+            </VuiButton>,
+          ]
+        : []),
+    ],
   }));
 
   return (
@@ -163,6 +193,9 @@ function Pontos() {
                     </VuiButton>
                   )}
                 </VuiBox>
+                <VuiTypography variant="caption" color="text" sx={{ display: "block", mb: 1 }}>
+                  Cada resgate desconta 1 unidade do estoque. Prêmio sem estoque informado não é controlado.
+                </VuiTypography>
                 <Tabela colunas={colPremio} linhas={linhasPremio} vazio="Nenhum prêmio cadastrado." />
               </Card>
             </Grid>
@@ -219,7 +252,7 @@ function Pontos() {
         textoSalvar="Resgatar"
         campos={[
           { chave: "alunoId", rotulo: "Pesquisar aluno", tipo: "busca", obrigatorio: true, cheia: true, opcoes: alunosAtivos.map((a) => ({ valor: a.id, rotulo: a.nome, detalhe: `Saldo: ${saldoDe(a.id)} BuddyCoins` })) },
-          { chave: "premioId", rotulo: "Prêmio", tipo: "select", obrigatorio: true, cheia: true, opcoes: premiosAtivos.map((p) => ({ valor: p.id, rotulo: `${p.nome} (${p.custo} pts)` })) },
+          { chave: "premioId", rotulo: "Prêmio", tipo: "select", obrigatorio: true, cheia: true, opcoes: premiosAtivos.map((p) => ({ valor: p.id, rotulo: `${p.nome} (${p.custo} pts${estoqueDoPremio(p) !== null ? `, ${estoqueDoPremio(p)} em estoque` : ""})` })) },
         ]}
         onSalvar={async (v) => {
           const p = dados.premios.find((x) => x.id === v.premioId);
@@ -231,12 +264,32 @@ function Pontos() {
       />
 
       <FormDialog
+        open={estoque.open}
+        titulo={`Adicionar estoque${estoque.premio ? ` · ${estoque.premio.nome}` : ""}`}
+        descricao={
+          estoque.premio
+            ? estoqueDoPremio(estoque.premio) === null
+              ? "Este prêmio ainda não tem controle de estoque. A quantidade informada passa a ser o estoque atual."
+              : `Estoque atual: ${estoqueDoPremio(estoque.premio)} unidade(s). A quantidade informada é somada a ele.`
+            : ""
+        }
+        textoSalvar="Adicionar"
+        campos={[{ chave: "quantidade", rotulo: "Quantidade que chegou", tipo: "numero", min: 1, inteira: true, obrigatorio: true }]}
+        onSalvar={async (v) => {
+          const r = await adicionarEstoque(estoque.premio.id, v.quantidade);
+          return r.ok ? true : r.erro || "Não foi possível adicionar o estoque.";
+        }}
+        onClose={() => setEstoque({ open: false, premio: null })}
+      />
+
+      <FormDialog
         open={premio.open}
         titulo={premio.premio ? "Editar prêmio" : "Novo prêmio"}
         campos={[
           { chave: "nome", rotulo: "Prêmio", obrigatorio: true, cheia: true },
           { chave: "custo", rotulo: "Custo (pontos)", tipo: "numero", min: 1, inteira: true, obrigatorio: true },
           { chave: "ativo", rotulo: "Disponível para resgate", tipo: "select", obrigatorio: true, opcoes: [{ valor: "Sim", rotulo: "Sim" }, { valor: "Não", rotulo: "Não" }] },
+          { chave: "estoque", rotulo: "Estoque (vazio = sem controle)", tipo: "numero", min: 0, inteira: true },
         ]}
         inicial={premio.premio || { ativo: "Sim" }}
         onSalvar={async (v) => !!(await salvar("Premios", { ...premio.premio, ...v }))}

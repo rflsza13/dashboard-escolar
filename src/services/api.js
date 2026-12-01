@@ -1,4 +1,4 @@
-import { BONUS_BOM_COMPORTAMENTO, DEFAULT_CONFIG, acharAlunoPorNome, DURACAO_AULA, DIAS_GRADE, hojeIso, novoId, segundaDaSemana, siglaDia, somarDias, saldoDePontos } from "utils/escola";
+import { BONUS_BOM_COMPORTAMENTO, DEFAULT_CONFIG, acharAlunoPorNome, avaliacaoAnualDoAluno, estoqueDoPremio, janelaAvaliacaoAnual, DURACAO_AULA, DIAS_GRADE, hojeIso, novoId, segundaDaSemana, siglaDia, somarDias, saldoDePontos } from "utils/escola";
 
 const URL_SCRIPT = process.env.REACT_APP_SCRIPT_URL;
 export const CLIENT_ID = process.env.REACT_APP_GOOGLE_CLIENT_ID;
@@ -26,6 +26,8 @@ const remoto = {
   excluir: (t, tabela, id) => chamar(t, { action: "excluir", tabela, id }),
   concluirModulo: (t, matriculaId, opts = {}) => chamar(t, { action: "concluirModulo", matriculaId, ...opts }),
   resgatar: (t, alunoId, premioId) => chamar(t, { action: "resgatar", alunoId, premioId }),
+  estoquePremio: (t, premioId, quantidade) => chamar(t, { action: "estoquePremio", premioId, quantidade }),
+  avaliacaoAnual: (t, form) => chamar(t, { action: "avaliacaoAnual", ...form }),
   criarExperimental: (t, dados) => chamar(t, { action: "criarExperimental", ...dados }),
   converterExperimental: (t, dados) => chamar(t, { action: "converterExperimental", ...dados }),
   salvarConfig: (t, config) => chamar(t, { action: "salvarConfig", config }),
@@ -114,9 +116,9 @@ function semear() {
   pontos.push({ id: "P9001", data: somarDias(hoje, -12), alunoId: "A001", tipo: "Ganho (manual)", pontos: 5, descricao: "Participação em atividade", moduloId: "", registradoPor: "demo@escola.local" });
   pontos.push({ id: "P9002", data: somarDias(hoje, -5), alunoId: "A001", tipo: "Resgate", pontos: 5, descricao: "Resgate: Adesivo", moduloId: "", registradoPor: "demo@escola.local" });
   const premios = [
-    { id: "PR01", nome: "Adesivo", custo: 5, ativo: "Sim" },
-    { id: "PR02", nome: "Caneta personalizada", custo: 20, ativo: "Sim" },
-    { id: "PR03", nome: "Aula livre de conversação", custo: 50, ativo: "Sim" },
+    { id: "PR01", nome: "Adesivo", custo: 5, ativo: "Sim", estoque: 12 },
+    { id: "PR02", nome: "Caneta personalizada", custo: 20, ativo: "Sim", estoque: 2 },
+    { id: "PR03", nome: "Aula livre de conversação", custo: 50, ativo: "Sim", estoque: "" },
   ];
   const professores = [
     { id: "PRF001", nome: "Professora Exemplo 1", contato: "(00) 91111-0001", cor: "#FF8A3D", ativo: "Sim", obs: "" },
@@ -303,11 +305,57 @@ const demo = {
     const db = ler();
     const premio = db.dados.premios.find((p) => p.id === premioId);
     if (!premio || premio.ativo === "Não") throw erro("Prêmio não disponível.");
+    const estoque = estoqueDoPremio(premio);
+    if (estoque !== null && estoque <= 0) throw erro(`Sem estoque: "${premio.nome}" acabou. Adicione estoque no catálogo de prêmios.`);
     const saldo = saldoDePontos(db.dados.pontos, alunoId);
     if (saldo < Number(premio.custo)) throw erro(`Saldo insuficiente: ${saldo} ponto(s), o prêmio custa ${premio.custo}.`);
     const reg = upsert(db, "Pontos", { data: hojeIso(), alunoId, tipo: "Resgate", pontos: Number(premio.custo), descricao: `Resgate: ${premio.nome}`, moduloId: "", registradoPor: "demo@escola.local" });
+    const mudancas = { pontos: [reg] };
+    // desconta uma unidade do estoque (prêmio sem controle de estoque não muda)
+    if (estoque !== null) mudancas.premios = [upsert(db, "Premios", { ...premio, estoque: estoque - 1 })];
     gravar(db);
-    return { ok: true, mudancas: { pontos: [reg] } };
+    return { ok: true, mudancas };
+  },
+  estoquePremio: async (t, premioId, quantidade) => {
+    const db = ler();
+    const premio = db.dados.premios.find((p) => p.id === premioId);
+    if (!premio) throw erro("Prêmio não encontrado.");
+    const qtd = Number(quantidade);
+    if (!Number.isInteger(qtd) || qtd < 1 || qtd > 100000) throw erro("Informe uma quantidade inteira de 1 em diante.");
+    const atual = estoqueDoPremio(premio);
+    const novo = upsert(db, "Premios", { ...premio, estoque: (atual === null ? 0 : atual) + qtd });
+    gravar(db);
+    return { ok: true, mudancas: { premios: [novo] } };
+  },
+  avaliacaoAnual: async (t, f) => {
+    const db = ler();
+    const d = db.dados;
+    const ancora = d.matriculas.find((m) => m.id === f.matriculaId);
+    if (!ancora || ancora.alunoId !== f.alunoId) throw erro("Matrícula não encontrada para este aluno.");
+    if (ancora.status === "Experimental") throw erro("Aluno em aula experimental não tem avaliação anual.");
+    const data = f.data || hojeIso();
+    const existente = avaliacaoAnualDoAluno(d, f.alunoId, data.slice(0, 4));
+    if (!existente && !janelaAvaliacaoAnual().aberta) throw erro("A avaliação anual só pode ser feita de 24/11 a 14/12.");
+    if (!f.conceito) throw erro("Escolha o conceito.");
+    let nota = "";
+    if (f.nota !== "" && f.nota !== null && f.nota !== undefined) {
+      nota = Number(f.nota);
+      if (!Number.isFinite(nota) || nota < 0 || nota > 10) throw erro("A nota deve estar entre 0 e 10.");
+    }
+    const avaliacao = upsert(db, "Avaliacoes", {
+      ...(existente || {}),
+      matriculaId: existente ? existente.matriculaId : ancora.id,
+      tipo: "Anual",
+      data,
+      conceito: String(f.conceito),
+      nota,
+      comentario: String(f.comentario || "").trim().slice(0, 1000),
+      professorId: String(f.professorId || ""),
+      pontosFortes: String(f.pontosFortes || "").trim().slice(0, 400),
+      aDesenvolver: String(f.aDesenvolver || "").trim().slice(0, 400),
+    });
+    gravar(db);
+    return { ok: true, mudancas: { avaliacoes: [avaliacao] } };
   },
   entrar: async (googleToken) => ({ ok: true, sessao: googleToken }),
   sair: async () => ({ ok: true }),

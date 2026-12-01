@@ -20,6 +20,7 @@ import ToastNotificacao from "layouts/shared/ToastNotificacao";
 
 import { useVisionUIController, setMiniSidenav } from "context";
 import { useEscola } from "context/escola";
+import { janelaAvaliacaoAnual } from "utils/escola";
 
 function Mensagem({ texto, acao, rotulo }) {
   return (
@@ -46,8 +47,15 @@ export default function App() {
   const [onMouseEnter, setOnMouseEnter] = useState(false);
   const { pathname } = useLocation();
   const { fase, erro, dados, recarregar, recursos, pode } = useEscola();
-  // rotas de funcionalidades desligadas em Configurações somem do menu e deixam de abrir (voltam ao dashboard)
-  const rotasAtivas = routes.filter((r) => (!r.recurso || recursos[r.recurso]) && (!r.soAdmin || pode.config));
+  // rotas de funcionalidades desligadas em Configurações (ou fora da janela anual) somem do menu e deixam de abrir
+  const janelaAnualAberta = janelaAvaliacaoAnual().aberta;
+  const rotasAtivas = routes.filter(
+    (r) =>
+      (!r.recurso || recursos[r.recurso]) &&
+      (!r.soAdmin || pode.config) &&
+      (!r.soProfessor || pode.professor) &&
+      (!r.apenasJanelaAnual || janelaAnualAberta)
+  );
 
   const handleOnMouseEnter = () => {
     if (miniSidenav && !onMouseEnter) {

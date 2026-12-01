@@ -8,10 +8,12 @@ export const INTERVALOS_GRADE = [
   '18:00 - 19:30',
   '19:00 - 20:30',
 ];
-// Duração fixa das aulas: regulares/reposições/avulsas 1h30, experimentais 1h
+// Duração fixa das aulas: regulares/reposições/avulsas 1h30, experimentais 1h, colônia de férias 3h
 export const DURACAO_AULA = 90;
 export const DURACAO_EXPERIMENTAL = 60;
-export const duracaoDaAula = (tipo) => (tipo === "Experimental" ? DURACAO_EXPERIMENTAL : DURACAO_AULA);
+export const DURACAO_COLONIA = 180;
+export const duracaoDaAula = (tipo) =>
+  tipo === "Experimental" ? DURACAO_EXPERIMENTAL : tipo === "Colônia de férias" ? DURACAO_COLONIA : DURACAO_AULA;
 
 export const DIAS_LONGOS = { Seg: "Segunda", Ter: "Terça", Qua: "Quarta", Qui: "Quinta", Sex: "Sexta", Sáb: "Sábado", Dom: "Domingo" };
 
@@ -164,6 +166,40 @@ export function areaDaEscala(cursoId, cursos) {
   return c ? categoriaDoCurso(c) : "";
 }
 
+// ---- avaliação de desempenho anual: 3 semanas, de 24/11 a 14/12
+export const TIPO_AVALIACAO_ANUAL = "Anual";
+export const JANELA_AVALIACAO_ANUAL = { inicio: "11-24", fim: "12-14" };
+export function janelaAvaliacaoAnual(hoje = hojeIso()) {
+  const ano = Number(hoje.slice(0, 4));
+  const md = hoje.slice(5, 10);
+  return {
+    ano,
+    aberta: md >= JANELA_AVALIACAO_ANUAL.inicio && md <= JANELA_AVALIACAO_ANUAL.fim,
+    inicio: `${ano}-${JANELA_AVALIACAO_ANUAL.inicio}`,
+    fim: `${ano}-${JANELA_AVALIACAO_ANUAL.fim}`,
+  };
+}
+// avaliação anual de um aluno em um ano (fica ligada a uma das matrículas dele; a data diz o ano)
+export function avaliacaoAnualDoAluno(dados, alunoId, ano) {
+  const ids = new Set((dados.matriculas || []).filter((m) => m.alunoId === alunoId).map((m) => m.id));
+  return (dados.avaliacoes || []).find((a) => a.tipo === TIPO_AVALIACAO_ANUAL && ids.has(a.matriculaId) && String(a.data || "").slice(0, 4) === String(ano)) || null;
+}
+// todas as avaliações anuais do aluno, da mais recente para a mais antiga
+export function avaliacoesAnuaisDoAluno(dados, alunoId) {
+  const ids = new Set((dados.matriculas || []).filter((m) => m.alunoId === alunoId).map((m) => m.id));
+  return (dados.avaliacoes || [])
+    .filter((a) => a.tipo === TIPO_AVALIACAO_ANUAL && ids.has(a.matriculaId))
+    .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+}
+
+// ---- estoque dos prêmios: vazio = sem controle de estoque; número = unidades disponíveis
+export const estoqueDoPremio = (p) => (p && p.estoque !== "" && p.estoque !== null && p.estoque !== undefined && Number.isFinite(Number(p.estoque)) ? Number(p.estoque) : null);
+export const premioDisponivel = (p) => {
+  const e = estoqueDoPremio(p);
+  return p && p.ativo !== "Não" && (e === null || e > 0);
+};
+export const ESTOQUE_BAIXO = 3;
+
 export const TIPOS_CURSO = ["Programação", "Robótica 1", "Robótica 2", "Maker 2", "Inglês"];
 // Grupos usados nos relatórios: o Maker 2 fica no grupo de robótica, mas com cor própria (configurável em Configurações)
 export const GRUPOS_CURSO = ["Programação", "Robótica", "Inglês"];
@@ -266,6 +302,7 @@ function criarSessao(m, aula, data, tipo, cfg, alunos, cursos, blocos, profs) {
   if (tipo === "Experimental") tags.push("Experimental");
   if (tipo === "Reposição") tags.push("Reposição");
   if (tipo === "Avulsa") tags.push("Avulsa");
+  if (tipo === "Colônia de férias") tags.push("Colônia de férias");
   if (modalidade === "Online") tags.push("Online");
   // cores fixas têm prioridade sobre a cor do curso: experimental > reposição > online
   if (tipo === "Experimental") cor = corValida(cfg.corExperimental, "#FFD93D");
@@ -553,7 +590,7 @@ export function descricaoModulo(modulosDoCurso, m) {
 }
 
 /* ---------- saída, trancamento e histórico ---------- */
-export const MOTIVOS_SAIDA = ["Desistência", "Mudança de cidade", "Financeiro", "Horário incompatível", "Insatisfação", "Foi para outra escola", "Outro"];
+export const MOTIVOS_SAIDA = ["Mudança de cidade", "Financeiro", "Horário incompatível", "Insatisfação", "Foi para outra escola", "Outro"];
 export const CONCEITOS = ["Excelente", "Muito bom", "Bom", "Regular", "Precisa melhorar"];
 
 export const rotuloSituacao = (status) => (status === "Saiu" ? "Saiu" : status === "Trancada" ? "Trancada" : status === "Concluída" ? "Concluída" : status === "Experimental" ? "Experimental" : "Ativa");
@@ -945,10 +982,10 @@ export function calcularMetricasGerais(dados, diasFiltro = null) {
   const avaliacoes = dados.avaliacoes || [];
   const progresso = dados.progresso || [];
 
-  const alunosAtivos = todosAlunos.filter((a) => classificarAluno(a, matriculas) === "ativo");
-  const alunosExperimentais = todosAlunos.filter((a) => classificarAluno(a, matriculas) === "experimental");
-  const alunosInativos = todosAlunos.filter((a) => classificarAluno(a, matriculas) === "inativo");
-  const alunosConcluidos = todosAlunos.filter((a) => classificarAluno(a, matriculas) === "concluido");
+  const alunosAtivos = todosAlunos.filter((a) => classificarAluno(a, matriculas, dados) === "ativo");
+  const alunosExperimentais = todosAlunos.filter((a) => classificarAluno(a, matriculas, dados) === "experimental");
+  const alunosInativos = todosAlunos.filter((a) => classificarAluno(a, matriculas, dados) === "inativo");
+  const alunosConcluidos = todosAlunos.filter((a) => classificarAluno(a, matriculas, dados) === "concluido");
 
   const matAtivas = matriculas.filter((m) => m.status === "Ativa");
   const matInativas = matriculas.filter((m) => m.status === "Saiu" || m.status === "Inativa" || m.status === "Cancelada");
@@ -1167,17 +1204,23 @@ export function calcularMetricasGerais(dados, diasFiltro = null) {
       }
     });
 
-  // 6.3 Alunos que concluíram o curso
+  // 6.3 Alunos que concluíram o curso (exclui quem já matriculou outro curso ativo)
   const listaConcluidos = [];
   const chavesConcluidos = new Set();
+  const movsConclusao = (dados.movimentacoes || []).filter((mv) => mv.tipo === "Conclusão");
+
   matriculas
-    .filter((m) => m.status === "Concluída")
+    .filter((m) => /^conclu/i.test(String(m.status || "")))
     .forEach((m) => {
       const al = alunosMap[m.alunoId];
-      if (al && !chavesConcluidos.has(`${m.alunoId}_${m.cursoId}`)) {
-        chavesConcluidos.add(`${m.alunoId}_${m.cursoId}`);
+      if (!al) return;
+      if (matriculas.some((x) => x.alunoId === m.alunoId && x.status === "Ativa")) return;
+
+      const chave = `${m.alunoId}_${m.cursoId}`;
+      if (!chavesConcluidos.has(chave)) {
+        chavesConcluidos.add(chave);
         const cr = cursos.find((c) => c.id === m.cursoId);
-        const mov = (dados.movimentacoes || []).find((mv) => mv.matriculaId === m.id && mv.tipo === "Conclusão");
+        const mov = movsConclusao.find((mv) => mv.matriculaId === m.id || mv.alunoId === m.alunoId);
         const prog = (dados.progresso || []).filter((p) => p.matriculaId === m.id).sort((a, b) => (b.concluidoEm || "").localeCompare(a.concluidoEm || ""));
         const dataConcl = mov ? mov.data : (prog[0] ? prog[0].concluidoEm : m.dataInicio || "—");
         listaConcluidos.push({
@@ -1191,6 +1234,29 @@ export function calcularMetricasGerais(dados, diasFiltro = null) {
         });
       }
     });
+
+  movsConclusao.forEach((mv) => {
+    const al = alunosMap[mv.alunoId];
+    if (!al) return;
+    if (matriculas.some((x) => x.alunoId === mv.alunoId && x.status === "Ativa")) return;
+
+    const mat = matriculas.find((m) => m.id === mv.matriculaId) || matriculas.find((m) => m.alunoId === mv.alunoId);
+    const cursoId = mat ? mat.cursoId : "";
+    const chave = `${mv.alunoId}_${cursoId || "geral"}`;
+    if (!chavesConcluidos.has(chave)) {
+      chavesConcluidos.add(chave);
+      const cr = cursos.find((c) => c.id === cursoId);
+      listaConcluidos.push({
+        alunoId: mv.alunoId,
+        nome: al.nome,
+        contato: al.contato || al.responsavel || "—",
+        curso: cr ? cr.nome : "—",
+        status: "Concluído",
+        dataConclusao: mv.data || "—",
+        obs: mv.obs || al.obs || "",
+      });
+    }
+  });
 
   // 7. Alunos em Risco de Evasão (ativos com 2+ faltas recentes sem reposição)
   const faltasRecentesSemRep = {};
