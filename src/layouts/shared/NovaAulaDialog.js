@@ -159,7 +159,7 @@ function NovaAulaDialog({ open, dataInicial, horaInicial, onClose }) {
       </DialogTitle>
       <DialogContent>
         <VuiBox display="flex" flexWrap="wrap" gap="8px" mb={2} mt={1}>
-          {[...(recursos.experimentais ? ["Experimental"] : []), "Avulsa", "Reposição", "Colônia de férias"].map((t) => (
+          {[...(recursos.experimentais ? ["Experimental"] : []), "Avulsa", "Reposição"].map((t) => (
             <VuiButton
               key={t}
               size="small"
@@ -171,7 +171,7 @@ function NovaAulaDialog({ open, dataInicial, horaInicial, onClose }) {
                 setBuscaAberta(false);
               }}
             >
-              {t === "Experimental" ? "Aula experimental" : t === "Avulsa" ? "Aula avulsa" : t === "Reposição" ? "Aula de reposição" : "Colônia de férias (3h)"}
+              {t === "Experimental" ? "Aula experimental" : t === "Avulsa" ? "Aula avulsa" : "Aula de reposição"}
             </VuiButton>
           ))}
         </VuiBox>
