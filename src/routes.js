@@ -19,7 +19,7 @@ const routes = [
   { type: "collapse", name: "Horário das aulas", key: "horario", route: "/horario", icon: icone(IoCalendar), component: Horario, noCollapse: true },
   { type: "collapse", name: "Professores", key: "professores", route: "/professores", icon: icone(IoIdCard), component: Professores, noCollapse: true, recurso: "professores" },
   { type: "collapse", name: "Alunos", key: "alunos", route: "/alunos", icon: icone(IoPeople), component: Alunos, noCollapse: true },
-  { type: "collapse", name: "Avaliação anual", key: "avaliacao-anual", route: "/avaliacao-anual", icon: icone(IoDocumentText), component: AvaliacaoAnual, noCollapse: true, recurso: "avaliacoes", apenasJanelaAnual: true, soProfessor: true },
+  { type: "collapse", name: "Avaliação anual", key: "avaliacao-anual", route: "/avaliacao-anual", icon: icone(IoDocumentText), component: AvaliacaoAnual, noCollapse: true, apenasJanelaAnual: true, soProfessor: true },
   { type: "hidden", name: "Boletim do aluno", key: "alunos-boletim", route: "/alunos/:id/boletim", component: Boletim },
   { type: "hidden", name: "Ficha do aluno", key: "alunos-ficha", route: "/alunos/:id", component: FichaAluno },
   { type: "collapse", name: "Cursos e turmas", key: "cursos", route: "/cursos", icon: icone(IoLibrary), component: Cursos, noCollapse: true },

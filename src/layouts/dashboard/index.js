@@ -85,7 +85,7 @@ function Dashboard() {
   const diaHoje = siglaDia(hoje);
   const nomeDiaHoje = DIAS_LONGOS[diaHoje] || diaHoje;
   const avaliacaoAnual = useMemo(() => {
-    if (!recursos.avaliacoes || !janelaAnual.aberta) return null;
+    if (!janelaAnual.aberta) return null;
     const matsAtivas = dados.matriculas.filter((m) => m.status === "Ativa");
     const comAtiva = new Set(matsAtivas.map((m) => m.alunoId));
     const comAulaHoje = new Set(matsAtivas.filter((m) => m.dia === diaHoje).map((m) => m.alunoId));
@@ -101,7 +101,7 @@ function Dashboard() {
       faltamHoje,
       ehDiaGrade: DIAS_GRADE.includes(diaHoje),
     };
-  }, [dados, recursos.avaliacoes, janelaAnual.aberta, janelaAnual.ano, diaHoje]);
+  }, [dados, janelaAnual.aberta, janelaAnual.ano, diaHoje]);
 
   // cursos chegando ao fim e certificados a emitir
   const noFim = useMemo(() => cursosNoFim(dados), [dados]);

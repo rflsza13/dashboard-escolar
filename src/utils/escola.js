@@ -48,7 +48,7 @@ export const RECURSOS = [
   { chave: "recursoPontos", rotulo: "BuddyCoins e recompensas", ajuda: "Menu BuddyCoins e prêmios, pontos nas fichas, nos módulos e na conclusão de módulo." },
   { chave: "recursoProfessores", rotulo: "Professores e escala", ajuda: "Menu Professores, nomes dos professores nas aulas e escala do dia no dashboard." },
   { chave: "recursoExperimentais", rotulo: "Aulas experimentais", ajuda: "Opção de cadastrar aula experimental em Nova aula." },
-  { chave: "recursoAvaliacoes", rotulo: "Avaliações (notas e avaliação final)", ajuda: "Nota de cada módulo, avaliação final do curso, ficha do aluno e boletim." },
+  { chave: "recursoAvaliacoes", rotulo: "Avaliações de módulo e final", ajuda: "Nota de cada módulo e avaliação final do curso (a avaliação anual permanece sempre ativa)." },
   { chave: "recursoMigracao", rotulo: "Saldo do sistema anterior (migração)", ajuda: "Mostra na ficha do aluno os contadores para lançar presenças, faltas e reposições pendentes do sistema antigo. Desligado, o bloco some, mas o que já foi lançado continua somando." },
   { chave: "recursoFeriados", rotulo: "Feriados e férias", ajuda: "Tira as aulas regulares dos feriados nacionais, dos dias cadastrados e dos períodos de férias de Configurações." },
   { chave: "recursoIngles", rotulo: "Curso de inglês", ajuda: "Desligado, esconde tudo do inglês (cursos, alunos, aulas, escala e a aba Inglês da grade). Os dados continuam salvos e voltam ao religar." },

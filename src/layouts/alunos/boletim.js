@@ -118,7 +118,7 @@ function Boletim() {
     .slice(0, 8)
     .map((a) => ({ ...a, curso: (cursosPorId[(dados.matriculas.find((m) => m.id === a.matriculaId) || {}).cursoId] || {}).nome || "" }));
   const escola = (dados.config && dados.config.nomeEscola) || "Escola";
-  const avaliacoesAnuais = recursos.avaliacoes ? avaliacoesAnuaisDoAluno(dados, id).filter((a) => !doAno || String(a.data).slice(0, 4) === ano) : [];
+  const avaliacoesAnuais = avaliacoesAnuaisDoAluno(dados, id).filter((a) => !doAno || String(a.data).slice(0, 4) === ano);
   const botaoModo = (valor, rotulo) => (
     <button
       type="button"
@@ -174,7 +174,7 @@ function Boletim() {
             ))}
           </>
         )}
-        {doAno && recursos.avaliacoes && avaliacoesAnuais.length === 0 && (
+        {doAno && avaliacoesAnuais.length === 0 && (
           <p style={{ color: cinza, fontSize: 13, margin: "14px 0 0" }}>Avaliação de desempenho anual de {ano} ainda não registrada.</p>
         )}
 

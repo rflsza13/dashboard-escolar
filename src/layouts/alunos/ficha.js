@@ -206,7 +206,7 @@ function FichaAluno() {
           </Card>
         )}
 
-        {recursos.avaliacoes && janelaAnual.aberta && ancoraAnual && pode.professor && (
+        {janelaAnual.aberta && ancoraAnual && pode.professor && (
           <Card sx={{ mb: 3, borderLeft: "4px solid #FFB547" }}>
             <VuiBox display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap="12px">
               <VuiBox sx={{ flex: "1 1 260px" }}>
