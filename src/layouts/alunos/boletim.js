@@ -316,11 +316,6 @@ function Boletim() {
             ))}
           </div>
         )}
-
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 40, marginTop: 56 }}>
-          <div style={{ flex: 1, borderTop: "1px solid #111", paddingTop: 4, fontSize: 12, textAlign: "center" }}>Coordenação</div>
-          <div style={{ flex: 1, borderTop: "1px solid #111", paddingTop: 4, fontSize: 12, textAlign: "center" }}>Responsável</div>
-        </div>
       </div>
     </PageLayout>
   );
